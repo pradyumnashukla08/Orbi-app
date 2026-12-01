@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import Toast from "react-native-toast-message";
 import Button from "../components/common/Button";
+import GoogleLogin from "../components/common/GoogleLogin";
 import InputField from "../components/common/InputField";
 import { useUserStore } from "../stores/user/useUserStore";
 
@@ -82,18 +83,7 @@ const SignUp = () => {
 
         {/* Social SSO Buttons */}
         <View className="gap-3 mb-5">
-          <Pressable
-            accessibilityLabel="Continue with Google"
-            accessibilityRole="button"
-            onPress={() => {
-              login("Google Member", "google.member@orbi.internal");
-              router.push("/permissions");
-            }}
-            className="flex-row items-center justify-center gap-3 rounded-2xl border border-orbi-border bg-orbi-card px-4 py-3.5 active:bg-orbi-cardHover"
-          >
-            <Text className="text-base">🌐</Text>
-            <Text className="text-sm font-semibold text-white">Continue with Google</Text>
-          </Pressable>
+          <GoogleLogin redirectPath="/permissions" />
         </View>
 
         {/* Divider */}

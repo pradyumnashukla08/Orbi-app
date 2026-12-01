@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import Toast from "react-native-toast-message";
 import Button from "../components/common/Button";
+import GoogleLogin from "../components/common/GoogleLogin";
 import InputField from "../components/common/InputField";
 import { useUserStore } from "../stores/user/useUserStore";
 import api from "../config/api";
@@ -53,16 +54,6 @@ const Login = () => {
     }
   };
 
-  const handleSocialLogin = (provider: "Google") => {
-    login(`${provider} Member`, `${provider.toLowerCase()}@orbi.internal`);
-    Toast.show({
-      type: "info",
-      text1: `${provider} Sign In`,
-      text2: `Authenticated with ${provider} SSO.`,
-    });
-    router.replace("/user");
-  };
-
   return (
     <SafeAreaView className="flex-1 bg-orbi-bg">
       <ScrollView
@@ -94,15 +85,7 @@ const Login = () => {
 
         {/* Social SSO Buttons */}
         <View className="gap-3 mb-5">
-          <Pressable
-            accessibilityLabel="Continue with Google"
-            accessibilityRole="button"
-            onPress={() => handleSocialLogin("Google")}
-            className="flex-row items-center justify-center gap-3 rounded-2xl border border-orbi-border bg-orbi-card px-4 py-3.5 active:bg-orbi-cardHover"
-          >
-            <Text className="text-base">🌐</Text>
-            <Text className="text-sm font-semibold text-white">Continue with Google</Text>
-          </Pressable>
+          <GoogleLogin redirectPath="/user" />
         </View>
 
         {/* Divider */}
