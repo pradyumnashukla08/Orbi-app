@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
+import { Ionicons } from "@expo/vector-icons";
+import AppText from "../../components/common/AppText";
 import CollectionCard from "../../components/user/CollectionCard";
 import RecentItemCard from "../../components/user/RecentItemCard";
 import { useUserStore } from "../../stores/user/useUserStore";
@@ -27,8 +29,8 @@ const Collections = () => {
     setSelectedCollection(collection.name);
     Toast.show({
       type: "info",
-      text1: `Collection: ${collection.name}`,
-      text2: `Showing ${collection.count} curated items.`,
+      text1: collection.name,
+      text2: `${collection.count} saved items.`,
     });
   };
 
@@ -40,19 +42,23 @@ const Collections = () => {
         className="flex-1 px-5"
       >
         {/* Header */}
-        <View className="flex-row items-center justify-between pb-4 pt-2">
-          <View>
-            <Text className="text-xl font-bold tracking-tight text-white">Collections</Text>
-            <Text className="mt-0.5 text-xs text-slate-400">Organize your world</Text>
+        <View className="flex-row items-center justify-between pb-4 pt-3">
+          <View className="flex-1 pr-2">
+            <AppText className="text-3xl font-bold text-zinc-100">
+              Collections
+            </AppText>
+            <AppText className="mt-0.5 text-base text-zinc-400">
+              {collections.length} spaces
+            </AppText>
           </View>
 
           <Pressable
             accessibilityLabel="Add new collection"
             accessibilityRole="button"
             onPress={() => setCreateModalVisible(true)}
-            className="h-9 w-9 items-center justify-center rounded-xl border border-orbi-border bg-orbi-card active:border-orbi-primary/40"
+            className="h-10 w-10 items-center justify-center rounded-xl border border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
           >
-            <Text className="text-base font-bold text-white">+</Text>
+            <Ionicons name="add" size={20} color="#F4F4F5" />
           </Pressable>
         </View>
 
@@ -62,19 +68,19 @@ const Collections = () => {
             <Pressable
               accessibilityRole="button"
               onPress={() => setSelectedCollection("all")}
-              className={`mr-2 rounded-xl border px-3.5 py-1.5 ${
+              className={`mr-2 rounded-lg border px-4 py-2 ${
                 selectedCollection === "all"
-                  ? "border-orbi-primary bg-orbi-primary"
+                  ? "border-zinc-100 bg-zinc-100"
                   : "border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
               }`}
             >
-              <Text
-                className={`text-xs font-semibold ${
-                  selectedCollection === "all" ? "text-white" : "text-slate-400"
+              <AppText
+                className={`text-sm font-bold ${
+                  selectedCollection === "all" ? "text-zinc-950" : "text-zinc-400"
                 }`}
               >
-                All
-              </Text>
+                {"\u2009All\u2002"}
+              </AppText>
             </Pressable>
 
             {collections.map((col) => {
@@ -84,27 +90,30 @@ const Collections = () => {
                   key={col.id}
                   accessibilityRole="button"
                   onPress={() => setSelectedCollection(col.name)}
-                  className={`mr-2 flex-row items-center gap-1.5 rounded-xl border px-3 py-1.5 ${
+                  className={`mr-2 flex-row items-center gap-2 rounded-lg border px-3.5 py-2 ${
                     active
-                      ? "border-orbi-primary bg-orbi-primary"
+                      ? "border-zinc-100 bg-zinc-100"
                       : "border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
                   }`}
                 >
-                  <Text className="text-xs">{col.emoji}</Text>
-                  <Text
-                    className={`text-xs font-semibold ${
-                      active ? "text-white" : "text-slate-400"
+                  <View
+                    style={{ backgroundColor: col.accentColor }}
+                    className="h-2.5 w-2.5 rounded-full"
+                  />
+                  <AppText
+                    className={`text-sm font-bold ${
+                      active ? "text-zinc-950" : "text-zinc-400"
                     }`}
                   >
-                    {col.name}
-                  </Text>
+                    {`${col.name}\u2002`}
+                  </AppText>
                 </Pressable>
               );
             })}
           </ScrollView>
         </View>
 
-        {/* Grid of Collection Cards */}
+        {/* Grid or Filtered List */}
         {selectedCollection === "all" ? (
           <View className="flex-row flex-wrap gap-3">
             {collections.map((col) => (
@@ -117,37 +126,50 @@ const Collections = () => {
           </View>
         ) : (
           <View>
-            <View className="mb-4 flex-row items-center justify-between rounded-2xl border border-orbi-border bg-orbi-card p-4">
-              <View className="flex-row items-center gap-3">
-                <Text className="text-2xl">{activeCollectionObj?.emoji}</Text>
-                <View>
-                  <Text className="text-base font-bold text-white">
+            <View className="mb-4 flex-row items-center justify-between rounded-xl border border-orbi-border bg-orbi-card p-4">
+              <View className="flex-1 flex-row items-center gap-3 pr-2">
+                <View
+                  style={{
+                    backgroundColor: `${activeCollectionObj?.accentColor ?? "#7C5CFF"}20`,
+                  }}
+                  className="h-10 w-10 items-center justify-center rounded-lg"
+                >
+                  <Ionicons
+                    name="folder-outline"
+                    size={20}
+                    color={activeCollectionObj?.accentColor ?? "#A78BFA"}
+                  />
+                </View>
+                <View className="flex-1">
+                  <AppText className="text-base font-bold text-zinc-100">
                     {activeCollectionObj?.name}
-                  </Text>
-                  <Text className="text-xs text-slate-400">
-                    {activeCollectionObj?.count} curated memory items
-                  </Text>
+                  </AppText>
+                  <AppText className="text-sm text-zinc-400">
+                    {displayedItems.length} item{displayedItems.length === 1 ? "" : "s"}
+                  </AppText>
                 </View>
               </View>
 
               <Pressable
                 accessibilityRole="button"
                 onPress={() => setSelectedCollection("all")}
-                className="rounded-lg bg-slate-800 px-2.5 py-1"
+                className="min-w-[78px] flex-row items-center justify-center gap-1.5 rounded-lg border border-orbi-border bg-orbi-bg px-3 py-2 active:bg-orbi-cardHover"
               >
-                <Text className="text-xs font-medium text-slate-300">View Grid</Text>
+                <Ionicons name="grid-outline" size={14} color="#D4D4D8" />
+                <AppText className="text-sm font-bold text-zinc-300">{"Grid\u2009"}</AppText>
               </Pressable>
             </View>
 
             <View className="gap-2.5">
               {displayedItems.length === 0 ? (
-                <View className="items-center rounded-2xl border border-orbi-border bg-orbi-card p-8">
-                  <Text className="text-sm font-semibold text-slate-400">
-                    No items in {activeCollectionObj?.name} yet
-                  </Text>
-                  <Text className="mt-1 text-xs text-slate-500">
-                    Use the Capture tab (+) to add thoughts to this collection.
-                  </Text>
+                <View className="items-center rounded-xl border border-orbi-border bg-orbi-card p-8">
+                  <Ionicons name="folder-open-outline" size={24} color="#52525B" />
+                  <AppText className="mt-2.5 text-center text-base font-bold text-zinc-300">
+                    No items in {activeCollectionObj?.name}
+                  </AppText>
+                  <AppText className="mt-1 text-center text-sm text-zinc-500">
+                    Use the + tab to save memories here.
+                  </AppText>
                 </View>
               ) : (
                 displayedItems.map((item) => (
@@ -166,13 +188,11 @@ const Collections = () => {
         )}
       </ScrollView>
 
-      {/* Create Collection Modal */}
       <CreateCollectionModal
         visible={createModalVisible}
         onClose={() => setCreateModalVisible(false)}
       />
 
-      {/* Memory Detail & Edit/Delete Modal */}
       <MemoryDetailModal
         visible={detailModalVisible}
         item={selectedItem}

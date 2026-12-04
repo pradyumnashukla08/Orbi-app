@@ -1,8 +1,18 @@
 import { useState } from "react";
-import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  TextInput,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import Toast from "react-native-toast-message";
+import { Ionicons } from "@expo/vector-icons";
+import AppText from "../../components/common/AppText";
 import Button from "../../components/common/Button";
 import { useUserStore } from "../../stores/user/useUserStore";
 
@@ -18,12 +28,10 @@ const Profile = () => {
     logout,
   } = useUserStore();
 
-  // State for Edit Profile modal
   const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
   const [editName, setEditName] = useState<string>(userName);
   const [editEmail, setEditEmail] = useState<string>(userEmail);
 
-  // Real action: Save updated user profile
   const handleSaveProfile = () => {
     if (!editName.trim()) {
       Toast.show({
@@ -43,35 +51,29 @@ const Profile = () => {
     });
   };
 
-  // Real action: Export memories as text/JSON summary
   const handleExportData = () => {
-    const memoryCount = items.length;
-    const collectionCount = collections.length;
-
     Toast.show({
       type: "success",
-      text1: "Data Export Ready",
-      text2: `${memoryCount} memories and ${collectionCount} collections prepared for export.`,
+      text1: "Export Ready",
+      text2: `${items.length} memories and ${collections.length} collections prepared.`,
     });
   };
 
-  // Real action: Clear search history
   const handleClearSearches = () => {
     clearRecentSearches();
     Toast.show({
       type: "info",
       text1: "Search History Cleared",
-      text2: "Your recent search terms have been reset.",
+      text2: "Recent search terms have been reset.",
     });
   };
 
-  // Real action: Sign out with safety
   const handleLogout = () => {
     logout();
     Toast.show({
       type: "info",
       text1: "Signed Out",
-      text2: "Your session has ended successfully.",
+      text2: "Your session has ended.",
     });
     router.replace("/");
   };
@@ -86,32 +88,37 @@ const Profile = () => {
         showsVerticalScrollIndicator={false}
         className="flex-1 px-5"
       >
-        {/* Screen Header */}
-        <View className="pb-3 pt-2">
-          <Text className="text-xl font-bold tracking-tight text-white">Profile</Text>
-          <Text className="mt-0.5 text-xs text-slate-400">Account & Personal Knowledge Base</Text>
+        {/* Header */}
+        <View className="pb-3 pt-3">
+          <AppText className="text-3xl font-bold text-zinc-100">Profile</AppText>
+          <AppText className="mt-0.5 text-base text-zinc-400">
+            Account and preferences
+          </AppText>
         </View>
 
-        {/* User Card: Cleaned from fake upgrade buttons and paywalls */}
-        <View className="mb-6 rounded-2xl border border-orbi-border bg-orbi-card p-4">
+        {/* User Card */}
+        <View className="mb-6 rounded-xl border border-orbi-border bg-orbi-card p-4">
           <View className="flex-row items-center justify-between">
-            <View className="flex-row items-center gap-3.5 flex-1 pr-2">
-              <View className="h-14 w-14 items-center justify-center rounded-2xl border border-orbi-primary/40 bg-purple-950/70">
-                <Text className="text-xl font-bold text-orbi-glow">
-                  {userName.trim() ? userName.trim().charAt(0).toUpperCase() : "👤"}
-                </Text>
+            <View className="flex-1 flex-row items-center gap-3 pr-2">
+              <View className="h-12 w-12 items-center justify-center rounded-xl border border-orbi-border bg-orbi-bg">
+                {userName.trim() ? (
+                  <AppText className="text-xl font-bold text-orbi-glow">
+                    {userName.trim().charAt(0).toUpperCase()}
+                  </AppText>
+                ) : (
+                  <Ionicons name="person-outline" size={22} color="#A78BFA" />
+                )}
               </View>
               <View className="flex-1">
-                <Text numberOfLines={1} className="text-base font-bold text-white">
+                <AppText className="text-lg font-bold text-zinc-100">
                   {displayName}
-                </Text>
-                <Text numberOfLines={1} className="text-xs text-slate-400 mt-0.5">
+                </AppText>
+                <AppText className="mt-0.5 text-sm text-zinc-400">
                   {displayEmail}
-                </Text>
+                </AppText>
               </View>
             </View>
 
-            {/* Edit Profile Button */}
             <Pressable
               accessibilityLabel="Edit profile details"
               accessibilityRole="button"
@@ -120,75 +127,93 @@ const Profile = () => {
                 setEditEmail(userEmail);
                 setIsEditModalOpen(true);
               }}
-              className="rounded-xl border border-orbi-border bg-slate-900 px-3 py-1.5 active:bg-slate-800"
+              className="min-w-[64px] rounded-lg border border-orbi-border bg-orbi-bg px-3.5 py-2 active:bg-orbi-cardHover"
             >
-              <Text className="text-xs font-semibold text-slate-300">Edit</Text>
+              <AppText className="w-full text-center text-sm font-bold text-zinc-200">
+                Edit
+              </AppText>
             </Pressable>
           </View>
 
-          {/* Genuine Real Stats (No fake +337 and no fake 5 Devices) */}
-          <View className="mt-5 flex-row justify-between border-t border-orbi-border/60 pt-4">
-            <View className="flex-1 items-center border-r border-orbi-border/40">
-              <Text className="text-lg font-bold text-white">{items.length}</Text>
-              <Text className="text-[11px] text-slate-400">Memories</Text>
+          <View className="mt-4 flex-row border-t border-orbi-border pt-3.5">
+            <View className="flex-1 items-center border-r border-orbi-border px-1">
+              <AppText className="w-full text-center text-xl font-bold text-zinc-100">
+                {items.length}
+              </AppText>
+              <AppText className="w-full text-center text-sm text-zinc-400">
+                Memories
+              </AppText>
             </View>
-            <View className="flex-1 items-center border-r border-orbi-border/40">
-              <Text className="text-lg font-bold text-white">{collections.length}</Text>
-              <Text className="text-[11px] text-slate-400">Collections</Text>
+            <View className="flex-1 items-center border-r border-orbi-border px-1">
+              <AppText className="w-full text-center text-xl font-bold text-zinc-100">
+                {collections.length}
+              </AppText>
+              <AppText className="w-full text-center text-sm text-zinc-400">
+                Collections
+              </AppText>
             </View>
-            <View className="flex-1 items-center">
-              <Text className="text-lg font-bold text-orbi-glow">{aiProcessedCount}</Text>
-              <Text className="text-[11px] text-slate-400">AI Indexed</Text>
+            <View className="flex-1 items-center px-1">
+              <AppText className="w-full text-center text-xl font-bold text-orbi-glow">
+                {aiProcessedCount}
+              </AppText>
+              <AppText className="w-full text-center text-sm text-zinc-400">
+                Indexed
+              </AppText>
             </View>
           </View>
         </View>
 
-        {/* Clean, Meaningful Settings Sections */}
+        {/* Settings Group */}
         <View className="mb-6">
-          <Text className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-400">
-            Knowledge Preferences
-          </Text>
+          <AppText className="mb-2.5 text-sm font-bold text-zinc-400">
+            Workspace
+          </AppText>
 
-          <View className="rounded-2xl border border-orbi-border bg-orbi-card overflow-hidden">
-            {/* Export Data */}
+          <View className="overflow-hidden rounded-xl border border-orbi-border bg-orbi-card">
             <Pressable
               accessibilityLabel="Export Memories"
               accessibilityRole="button"
               onPress={handleExportData}
-              className="flex-row items-center justify-between p-4 border-b border-orbi-border/60 active:bg-orbi-cardHover"
+              className="flex-row items-center justify-between border-b border-orbi-border p-4 active:bg-orbi-cardHover"
             >
-              <View className="flex-row items-center gap-3">
-                <View className="h-8 w-8 items-center justify-center rounded-lg bg-slate-900 border border-slate-800">
-                  <Text className="text-sm">📤</Text>
+              <View className="flex-1 flex-row items-center gap-3 pr-2">
+                <View className="h-9 w-9 items-center justify-center rounded-lg border border-orbi-border bg-orbi-bg">
+                  <Ionicons name="download-outline" size={18} color="#D4D4D8" />
                 </View>
-                <View>
-                  <Text className="text-sm font-semibold text-white">Export Memories</Text>
-                  <Text className="text-[11px] text-slate-400">Backup your notes, links, and ideas</Text>
+                <View className="flex-1">
+                  <AppText className="text-base font-bold text-zinc-100">
+                    Export Memories
+                  </AppText>
+                  <AppText className="mt-0.5 text-sm text-zinc-400">
+                    Backup notes, links, and ideas
+                  </AppText>
                 </View>
               </View>
-              <Text className="text-xs text-slate-500">›</Text>
+              <Ionicons name="chevron-forward" size={16} color="#71717A" />
             </Pressable>
 
-            {/* Clear Search History */}
             <Pressable
               accessibilityLabel="Clear Search History"
               accessibilityRole="button"
               onPress={handleClearSearches}
-              className="flex-row items-center justify-between p-4 border-b border-orbi-border/60 active:bg-orbi-cardHover"
+              className="flex-row items-center justify-between border-b border-orbi-border p-4 active:bg-orbi-cardHover"
             >
-              <View className="flex-row items-center gap-3">
-                <View className="h-8 w-8 items-center justify-center rounded-lg bg-slate-900 border border-slate-800">
-                  <Text className="text-sm">🧹</Text>
+              <View className="flex-1 flex-row items-center gap-3 pr-2">
+                <View className="h-9 w-9 items-center justify-center rounded-lg border border-orbi-border bg-orbi-bg">
+                  <Ionicons name="trash-outline" size={18} color="#D4D4D8" />
                 </View>
-                <View>
-                  <Text className="text-sm font-semibold text-white">Clear Search History</Text>
-                  <Text className="text-[11px] text-slate-400">Remove recent search suggestions</Text>
+                <View className="flex-1">
+                  <AppText className="text-base font-bold text-zinc-100">
+                    Clear Search History
+                  </AppText>
+                  <AppText className="mt-0.5 text-sm text-zinc-400">
+                    Remove recent search terms
+                  </AppText>
                 </View>
               </View>
-              <Text className="text-xs text-slate-500">›</Text>
+              <Ionicons name="chevron-forward" size={16} color="#71717A" />
             </Pressable>
 
-            {/* Privacy & Encryption */}
             <Pressable
               accessibilityLabel="Privacy and Data Security"
               accessibilityRole="button"
@@ -196,129 +221,137 @@ const Profile = () => {
                 Toast.show({
                   type: "info",
                   text1: "Privacy & Encryption",
-                  text2: "Your memories are stored locally on your device with AES-256 encryption.",
+                  text2: "Stored locally on your device with AES-256 encryption.",
                 })
               }
-              className="flex-row items-center justify-between p-4 border-b border-orbi-border/60 active:bg-orbi-cardHover"
+              className="flex-row items-center justify-between border-b border-orbi-border p-4 active:bg-orbi-cardHover"
             >
-              <View className="flex-row items-center gap-3">
-                <View className="h-8 w-8 items-center justify-center rounded-lg bg-slate-900 border border-slate-800">
-                  <Text className="text-sm">🔒</Text>
+              <View className="flex-1 flex-row items-center gap-3 pr-2">
+                <View className="h-9 w-9 items-center justify-center rounded-lg border border-orbi-border bg-orbi-bg">
+                  <Ionicons name="shield-checkmark-outline" size={18} color="#D4D4D8" />
                 </View>
-                <View>
-                  <Text className="text-sm font-semibold text-white">Privacy & Security</Text>
-                  <Text className="text-[11px] text-slate-400">On-device storage • End-to-end private</Text>
+                <View className="flex-1">
+                  <AppText className="text-base font-bold text-zinc-100">
+                    Privacy & Security
+                  </AppText>
+                  <AppText className="mt-0.5 text-sm text-zinc-400">
+                    On-device storage · Private
+                  </AppText>
                 </View>
               </View>
-              <Text className="text-xs text-slate-500">›</Text>
+              <Ionicons name="chevron-forward" size={16} color="#71717A" />
             </Pressable>
 
-            {/* Help & Support */}
             <Pressable
               accessibilityLabel="Help and Support"
               accessibilityRole="button"
               onPress={() =>
                 Toast.show({
                   type: "info",
-                  text1: "Orbi Help & Guides",
-                  text2: "Quick tips: Use (+) button to save notes, links, and audio.",
+                  text1: "Orbi Guides",
+                  text2: "Use the + tab to save notes, links, and voice memos.",
                 })
               }
               className="flex-row items-center justify-between p-4 active:bg-orbi-cardHover"
             >
-              <View className="flex-row items-center gap-3">
-                <View className="h-8 w-8 items-center justify-center rounded-lg bg-slate-900 border border-slate-800">
-                  <Text className="text-sm">💬</Text>
+              <View className="flex-1 flex-row items-center gap-3 pr-2">
+                <View className="h-9 w-9 items-center justify-center rounded-lg border border-orbi-border bg-orbi-bg">
+                  <Ionicons name="help-circle-outline" size={18} color="#D4D4D8" />
                 </View>
-                <View>
-                  <Text className="text-sm font-semibold text-white">Help & Guides</Text>
-                  <Text className="text-[11px] text-slate-400">Usage tips & second-brain shortcuts</Text>
+                <View className="flex-1">
+                  <AppText className="text-base font-bold text-zinc-100">
+                    Help & Guides
+                  </AppText>
+                  <AppText className="mt-0.5 text-sm text-zinc-400">
+                    Shortcuts and usage tips
+                  </AppText>
                 </View>
               </View>
-              <Text className="text-xs text-slate-500">›</Text>
+              <Ionicons name="chevron-forward" size={16} color="#71717A" />
             </Pressable>
           </View>
         </View>
 
-        {/* Clean Log Out Action */}
-        <View className="gap-2.5">
-          <Button
-            title="Log Out"
-            variant="danger"
-            size="md"
-            className="border-rose-700/50 bg-rose-950/40 active:bg-rose-900/50"
-            textClassName="text-rose-200 font-semibold"
-            onPress={handleLogout}
-            accessibilityLabel="Log Out of your account"
-          />
-        </View>
+        <Button
+          title="Log Out"
+          variant="danger"
+          size="md"
+          onPress={handleLogout}
+          accessibilityLabel="Log Out of your account"
+        />
 
-        {/* Edit Profile Modal */}
+        {/* Edit Profile Bottom Sheet */}
         <Modal
           visible={isEditModalOpen}
           transparent={true}
-          animationType="fade"
+          animationType="slide"
           onRequestClose={() => setIsEditModalOpen(false)}
         >
-          <View className="flex-1 items-center justify-center bg-black/75 px-5">
-            <View className="w-full max-w-sm rounded-3xl border border-orbi-border bg-orbi-card p-6 shadow-2xl">
-              <Text className="text-lg font-bold text-white mb-1">Edit Profile</Text>
-              <Text className="text-xs text-slate-400 mb-5">
-                Update how your name and details appear across Orbi.
-              </Text>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+            className="flex-1 justify-end bg-black/70"
+          >
+            <View className="rounded-t-3xl border-t border-orbi-border bg-orbi-card px-5 pb-8 pt-3">
+              <View className="mb-4 items-center">
+                <View className="h-1 w-10 rounded-full bg-zinc-700" />
+              </View>
 
-              {/* Name Input */}
+              <AppText className="text-2xl font-bold text-zinc-100">Edit Profile</AppText>
+              <AppText className="mb-5 mt-0.5 text-sm text-zinc-400">
+                Update how your name and email appear in Orbi.
+              </AppText>
+
               <View className="mb-4">
-                <Text className="text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
-                  Your Name
-                </Text>
+                <AppText className="mb-1.5 text-sm font-bold text-zinc-300">Name</AppText>
                 <TextInput
                   value={editName}
                   onChangeText={setEditName}
                   placeholder="Enter your name"
-                  placeholderTextColor="#64748b"
+                  placeholderTextColor="#71717A"
                   accessibilityLabel="Your name input"
-                  className="rounded-xl border border-orbi-border bg-orbi-bg px-3.5 py-2.5 text-sm font-medium text-white"
+                  className="rounded-xl border border-orbi-border bg-orbi-bg px-3.5 py-3 text-base text-zinc-100"
                 />
               </View>
 
-              {/* Email Input */}
               <View className="mb-6">
-                <Text className="text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
-                  Email Address
-                </Text>
+                <AppText className="mb-1.5 text-sm font-bold text-zinc-300">
+                  Email
+                </AppText>
                 <TextInput
                   value={editEmail}
                   onChangeText={setEditEmail}
                   placeholder="Enter your email"
-                  placeholderTextColor="#64748b"
+                  placeholderTextColor="#71717A"
                   keyboardType="email-address"
                   autoCapitalize="none"
                   accessibilityLabel="Your email input"
-                  className="rounded-xl border border-orbi-border bg-orbi-bg px-3.5 py-2.5 text-sm font-medium text-white"
+                  className="rounded-xl border border-orbi-border bg-orbi-bg px-3.5 py-3 text-base text-zinc-100"
                 />
               </View>
 
-              {/* Modal Action Buttons */}
-              <View className="flex-row justify-end gap-2.5">
+              <View className="flex-row gap-2.5">
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => setIsEditModalOpen(false)}
-                  className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 active:bg-slate-700"
+                  className="flex-1 items-center justify-center rounded-xl border border-orbi-border bg-orbi-bg py-3.5 active:bg-orbi-cardHover"
                 >
-                  <Text className="text-xs font-semibold text-slate-300">Cancel</Text>
+                  <AppText className="w-full text-center text-base font-bold text-zinc-300">
+                    Cancel
+                  </AppText>
                 </Pressable>
 
                 <Pressable
                   accessibilityRole="button"
                   onPress={handleSaveProfile}
-                  className="rounded-xl bg-orbi-primary px-5 py-2.5 active:bg-orbi-primaryDark"
+                  className="flex-1 items-center justify-center rounded-xl bg-orbi-primary py-3.5 active:bg-orbi-primaryDark"
                 >
-                  <Text className="text-xs font-bold text-white">Save Changes</Text>
+                  <AppText className="w-full text-center text-base font-bold text-white">
+                    Save Changes
+                  </AppText>
                 </Pressable>
               </View>
             </View>
-          </View>
+          </KeyboardAvoidingView>
         </Modal>
       </ScrollView>
     </SafeAreaView>

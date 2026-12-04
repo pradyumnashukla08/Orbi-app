@@ -1,7 +1,9 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, TextInput, View } from "react-native";
 import type { KeyboardTypeOptions } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import AppText from "./AppText";
 
 type InputFieldProps = {
   label: string;
@@ -16,6 +18,8 @@ type InputFieldProps = {
   rightAction?: ReactNode;
   accessibilityLabel?: string;
   className?: string;
+  onFocus?: () => void;
+  onBlur?: () => void;
 };
 
 const InputField = ({
@@ -31,23 +35,25 @@ const InputField = ({
   rightAction,
   accessibilityLabel,
   className = "",
+  onFocus,
+  onBlur,
 }: InputFieldProps) => {
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [isFocused, setIsFocused] = useState<boolean>(false);
 
   return (
     <View className={`w-full ${className}`}>
-      <View className="mb-1.5 flex-row items-center justify-between">
-        <Text className="text-xs font-semibold text-slate-300">{label}</Text>
+      <View className="mb-2 flex-row flex-wrap items-center justify-between gap-2">
+        <AppText className="text-sm font-bold text-zinc-200">{label}</AppText>
         {rightAction}
       </View>
 
       <View
-        className={`flex-row items-center rounded-2xl border bg-orbi-card px-4 py-3 transition-colors ${
+        className={`flex-row items-center rounded-xl border bg-orbi-card px-4 py-3.5 ${
           error
-            ? "border-rose-500"
+            ? "border-rose-500/80"
             : isFocused
-            ? "border-orbi-primary shadow-sm shadow-purple-500/20"
+            ? "border-orbi-primary"
             : "border-orbi-border"
         }`}
       >
@@ -57,14 +63,20 @@ const InputField = ({
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
-          placeholderTextColor="#64748b"
+          placeholderTextColor="#71717A"
           secureTextEntry={isPassword && !showPassword}
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
+          onFocus={() => {
+            setIsFocused(true);
+            onFocus?.();
+          }}
+          onBlur={() => {
+            setIsFocused(false);
+            onBlur?.();
+          }}
           accessibilityLabel={accessibilityLabel ?? label}
-          className="flex-1 text-sm font-medium text-white"
+          className="flex-1 text-base font-normal text-zinc-100"
         />
 
         {isPassword ? (
@@ -74,12 +86,16 @@ const InputField = ({
             onPress={() => setShowPassword(!showPassword)}
             className="p-1 active:opacity-70"
           >
-            <Text className="text-base text-slate-400">{showPassword ? "👁️" : "👁️‍🗨️"}</Text>
+            <Ionicons
+              name={showPassword ? "eye-off-outline" : "eye-outline"}
+              size={20}
+              color="#A1A1AA"
+            />
           </Pressable>
         ) : null}
       </View>
 
-      {error ? <Text className="mt-1 text-xs text-rose-400">{error}</Text> : null}
+      {error ? <AppText className="mt-1.5 text-sm text-rose-400">{error}</AppText> : null}
     </View>
   );
 };

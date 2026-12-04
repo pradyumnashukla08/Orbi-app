@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import AppText from "../components/common/AppText";
+import OnboardingSlideVisual from "../components/common/OnboardingSlideVisual";
 import { useUserStore } from "../stores/user/useUserStore";
 
 type StarterSlide = {
@@ -13,18 +16,18 @@ type StarterSlide = {
 const SLIDES: StarterSlide[] = [
   {
     step: 0,
-    title: "Save Everything That Matters",
-    subtitle: "Photos, links, notes, files, ideas — all in one private second brain.",
+    title: "Save everything that matters",
+    subtitle: "Notes, links, screenshots, files, and voice memos in one calm, private workspace.",
   },
   {
     step: 1,
-    title: "AI Understands Your Content",
-    subtitle: "Automatic summaries, neural tags and smart auto-organization.",
+    title: "Organized without the busywork",
+    subtitle: "Automatic tagging, concise summaries, and clean collections out of the box.",
   },
   {
     step: 2,
-    title: "Find Anything Instantly",
-    subtitle: "Search in natural language. No more endless scrolling or lost ideas.",
+    title: "Find anything in seconds",
+    subtitle: "Search in plain language across everything you have captured.",
   },
 ];
 
@@ -32,25 +35,24 @@ const StarterSlides = () => {
   const { isAuthenticated, hasHydrated } = useUserStore();
   const [currentStep, setCurrentStep] = useState<number>(0);
 
-  // 1. Persistent Session Check:
-  // If the user is already logged in, bypass starter slides directly to Home Screen
   useEffect(() => {
     if (hasHydrated && isAuthenticated) {
       router.replace("/user");
     }
   }, [hasHydrated, isAuthenticated]);
 
-  // While checking persisted session or redirecting, display smooth splash
   if (!hasHydrated || isAuthenticated) {
     return (
-      <SafeAreaView className="flex-1 bg-orbi-bg items-center justify-center">
+      <SafeAreaView className="flex-1 items-center justify-center bg-orbi-bg">
         <View className="items-center">
-          <View className="h-20 w-20 items-center justify-center rounded-3xl border border-orbi-glow/50 bg-purple-950/70 shadow-2xl shadow-purple-500/50 mb-4">
-            <Text className="text-3xl text-orbi-glow">✦</Text>
+          <View className="mb-4 h-16 w-16 items-center justify-center rounded-2xl border border-orbi-border bg-orbi-card">
+            <Ionicons name="planet-outline" size={30} color="#A78BFA" />
           </View>
-          <Text className="text-3xl font-black text-white">Orbi</Text>
-          <Text className="mt-1 text-sm font-semibold text-purple-300">Your Second Brain</Text>
-          <ActivityIndicator size="small" color="#a855f7" className="mt-6" />
+          <AppText className="text-3xl font-bold text-zinc-100">Orbi</AppText>
+          <AppText className="mt-1.5 text-base text-zinc-400">
+            Personal Knowledge Base
+          </AppText>
+          <ActivityIndicator size="small" color="#7C5CFF" className="mt-6" />
         </View>
       </SafeAreaView>
     );
@@ -72,9 +74,9 @@ const StarterSlides = () => {
 
   return (
     <SafeAreaView className="flex-1 bg-orbi-bg">
-      <View className="flex-1 px-6 justify-between pb-8 pt-2">
-        {/* Top Bar: Back & Skip */}
-        <View className="flex-row items-center justify-between h-12">
+      <View className="flex-1 justify-between px-6 pb-8 pt-2">
+        {/* Top Bar */}
+        <View className="h-12 flex-row items-center justify-between">
           {currentStep > 0 ? (
             <Pressable
               accessibilityLabel="Previous slide"
@@ -82,14 +84,14 @@ const StarterSlides = () => {
               onPress={() => setCurrentStep(currentStep - 1)}
               className="h-10 w-10 items-center justify-center rounded-xl border border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
             >
-              <Text className="text-base text-slate-300">←</Text>
+              <Ionicons name="chevron-back" size={20} color="#D4D4D8" />
             </Pressable>
           ) : (
-            <View className="flex-row items-center gap-2">
-              <View className="h-7 w-7 items-center justify-center rounded-lg border border-orbi-glow/40 bg-purple-950/70">
-                <Text className="text-xs text-orbi-glow">✦</Text>
+            <View className="flex-1 flex-row items-center gap-2.5">
+              <View className="h-8 w-8 items-center justify-center rounded-lg border border-orbi-border bg-orbi-card">
+                <Ionicons name="planet-outline" size={17} color="#A78BFA" />
               </View>
-              <Text className="text-base font-black text-white tracking-wider">ORBI</Text>
+              <AppText className="flex-1 text-lg font-bold text-zinc-100">Orbi</AppText>
             </View>
           )}
 
@@ -97,168 +99,72 @@ const StarterSlides = () => {
             accessibilityLabel="Skip to sign in"
             accessibilityRole="button"
             onPress={handleSkip}
-            className="px-3 py-1.5"
+            className="min-w-[72px] rounded-lg px-3 py-1.5 active:bg-orbi-card"
           >
-            <Text className="text-xs font-semibold text-slate-400">Skip</Text>
+            <AppText className="w-full text-right text-base font-bold text-zinc-400">
+              Skip
+            </AppText>
           </Pressable>
         </View>
 
-        {/* Center Visual Graphics per Step */}
-        <View className="items-center justify-center py-4 min-h-[300px]">
-          {currentStep === 0 && (
-            /* Step 1 Visual: Floating Stack of Captured Content */
-            <View className="relative h-64 w-64 items-center justify-center">
-              {/* Back Card (Notes) */}
-              <View className="absolute top-2 left-6 h-28 w-40 rounded-2xl border border-emerald-600/30 bg-emerald-950/60 p-3 shadow-lg -rotate-12">
-                <Text className="text-lg">📝</Text>
-                <Text className="mt-2 text-xs font-bold text-white">Meeting Notes</Text>
-                <View className="mt-1 h-1.5 w-16 rounded bg-emerald-400/40" />
-              </View>
-
-              {/* Back Card (Media) */}
-              <View className="absolute top-4 right-4 h-28 w-36 rounded-2xl border border-indigo-600/30 bg-indigo-950/60 p-3 shadow-lg rotate-12">
-                <Text className="text-lg">🖼️</Text>
-                <Text className="mt-2 text-xs font-bold text-white">UI Screenshot</Text>
-                <View className="mt-1 h-1.5 w-12 rounded bg-indigo-400/40" />
-              </View>
-
-              {/* Front Center Card (Links) */}
-              <View className="z-10 h-36 w-48 rounded-2xl border border-sky-500/50 bg-gradient-to-b from-[#131b38] to-orbi-card p-4 shadow-xl shadow-sky-500/20">
-                <View className="h-10 w-10 items-center justify-center rounded-xl bg-sky-950 border border-sky-800">
-                  <Text className="text-xl">🔗</Text>
-                </View>
-                <Text className="mt-3 text-sm font-bold text-white">AI Research Link</Text>
-                <Text className="mt-1 text-[11px] text-slate-400">arxiv.org/abs/2602.091</Text>
-                <View className="mt-2 flex-row gap-1">
-                  <View className="h-1.5 w-8 rounded bg-sky-400" />
-                  <View className="h-1.5 w-14 rounded bg-slate-600" />
-                </View>
-              </View>
-            </View>
-          )}
-
-          {currentStep === 1 && (
-            /* Step 2 Visual: Glowing AI Neural Orb with Radial Nodes */
-            <View className="relative h-64 w-64 items-center justify-center">
-              {/* Satellite Tag Pills */}
-              <View className="absolute top-2 left-8 rounded-full border border-emerald-600/40 bg-emerald-950/80 px-3 py-1">
-                <Text className="text-xs font-semibold text-emerald-300">📝 Notes</Text>
-              </View>
-
-              <View className="absolute top-2 right-8 rounded-full border border-sky-600/40 bg-sky-950/80 px-3 py-1">
-                <Text className="text-xs font-semibold text-sky-300">🔗 Links</Text>
-              </View>
-
-              <View className="absolute bottom-6 left-6 rounded-full border border-purple-600/40 bg-purple-950/80 px-3 py-1">
-                <Text className="text-xs font-semibold text-purple-300">📁 Files</Text>
-              </View>
-
-              <View className="absolute bottom-6 right-6 rounded-full border border-rose-600/40 bg-rose-950/80 px-3 py-1">
-                <Text className="text-xs font-semibold text-rose-300">🎙️ Voice</Text>
-              </View>
-
-              {/* Central Glowing Orb */}
-              <View className="h-32 w-32 items-center justify-center rounded-full border-4 border-orbi-glow/40 bg-gradient-to-tr from-purple-900 to-indigo-900 shadow-2xl shadow-purple-500/50">
-                <View className="h-24 w-24 items-center justify-center rounded-full bg-purple-950/90 border border-orbi-glow/60">
-                  <Text className="text-3xl">🔮</Text>
-                </View>
-              </View>
-            </View>
-          )}
-
-          {currentStep === 2 && (
-            /* Step 3 Visual: Natural Language Search Mock */
-            <View className="w-full max-w-xs gap-3">
-              <View className="rounded-2xl border border-orbi-primary/50 bg-orbi-card p-3.5 flex-row items-center gap-2.5 shadow-lg shadow-purple-950/40">
-                <Text className="text-base text-orbi-primary">✦</Text>
-                <Text className="text-xs font-semibold text-white flex-1">
-                  Find my notes about startup ideas from last month
-                </Text>
-              </View>
-
-              {/* Simulated Result Cards */}
-              <View className="rounded-xl border border-orbi-border bg-orbi-card/80 p-3 flex-row items-center gap-3">
-                <Text className="text-base">📄</Text>
-                <View className="flex-1">
-                  <Text className="text-xs font-semibold text-white">Y Combinator Application Draft</Text>
-                  <Text className="text-[10px] text-slate-400">Saved in Ideas • Sep 18</Text>
-                </View>
-                <Text className="text-xs text-slate-500">›</Text>
-              </View>
-
-              <View className="rounded-xl border border-orbi-border bg-orbi-card/80 p-3 flex-row items-center gap-3">
-                <Text className="text-base">🎙️</Text>
-                <View className="flex-1">
-                  <Text className="text-xs font-semibold text-white">Voice Note: Pitch Structure</Text>
-                  <Text className="text-[10px] text-slate-400">Audio memo • Sep 22</Text>
-                </View>
-                <Text className="text-xs text-slate-500">›</Text>
-              </View>
-            </View>
-          )}
+        {/* Center Visual */}
+        <View className="min-h-[260px] items-center justify-center py-4">
+          <OnboardingSlideVisual step={currentStep} />
         </View>
 
-        {/* Text Information Block */}
-        <View className="items-center px-4">
-          <Text className="text-center text-2xl font-black tracking-tight text-white">
-            {slide.title}
-          </Text>
-          <Text className="mt-2.5 max-w-xs text-center text-sm leading-relaxed text-slate-400">
-            {slide.subtitle}
-          </Text>
-        </View>
-
-        {/* Bottom Pagination & Action Buttons */}
-        <View className="mt-6 gap-4">
-          <View className="flex-row items-center justify-between">
-            {/* Dot Indicators */}
-            <View className="flex-row items-center gap-1.5">
-              {SLIDES.map((s) => {
-                const isActive = s.step === currentStep;
-                return (
-                  <View
-                    key={s.step}
-                    className={`h-2 rounded-full ${
-                      isActive ? "w-6 bg-orbi-primary" : "w-2 bg-slate-700"
-                    }`}
-                  />
-                );
-              })}
-            </View>
-
-            {/* Next / Get Started Button */}
-            {currentStep === SLIDES.length - 1 ? (
-              <Pressable
-                accessibilityLabel="Get Started - Create Account"
-                accessibilityRole="button"
-                onPress={handleNext}
-                className="rounded-full bg-orbi-primary px-6 py-3 shadow-lg shadow-purple-500/40 active:bg-orbi-primaryDark"
-              >
-                <Text className="text-sm font-bold text-white">Get Started →</Text>
-              </Pressable>
-            ) : (
-              <Pressable
-                accessibilityLabel="Next slide"
-                accessibilityRole="button"
-                onPress={handleNext}
-                className="h-12 w-12 items-center justify-center rounded-full bg-orbi-primary shadow-lg shadow-purple-500/40 active:bg-orbi-primaryDark"
-              >
-                <Text className="text-lg font-bold text-white">→</Text>
-              </Pressable>
-            )}
+        {/* Editorial Copy & Controls */}
+        <View className="gap-7">
+          <View className="px-1">
+            <AppText className="text-3xl font-bold leading-9 text-zinc-100">
+              {slide.title}
+            </AppText>
+            <AppText className="mt-2.5 text-base leading-6 text-zinc-400">
+              {slide.subtitle}
+            </AppText>
           </View>
 
-          {/* Quick Sign In Link */}
-          <View className="flex-row items-center justify-center gap-1.5 pt-1">
-            <Text className="text-xs text-slate-400">Already have an account?</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Sign In"
-              onPress={() => router.push("/login")}
-              className="py-1"
-            >
-              <Text className="text-xs font-bold text-orbi-glow">Sign In</Text>
-            </Pressable>
+          <View className="gap-4">
+            <View className="flex-row items-center justify-between gap-3">
+              <View className="flex-row items-center gap-1.5">
+                {SLIDES.map((s) => {
+                  const isActive = s.step === currentStep;
+                  return (
+                    <View
+                      key={s.step}
+                      className={`h-2 rounded-full ${
+                        isActive ? "w-7 bg-orbi-primary" : "w-2 bg-zinc-700"
+                      }`}
+                    />
+                  );
+                })}
+              </View>
+
+              <Pressable
+                accessibilityLabel={currentStep === SLIDES.length - 1 ? "Get Started" : "Next slide"}
+                accessibilityRole="button"
+                onPress={handleNext}
+                className="min-w-[190px] flex-row items-center justify-center gap-2 rounded-xl bg-orbi-primary px-5 py-3.5 active:bg-orbi-primaryDark"
+              >
+                <AppText className="flex-1 text-center text-lg font-bold text-white">
+                  {currentStep === SLIDES.length - 1 ? "Get Started" : "Continue"}
+                </AppText>
+                <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+              </Pressable>
+            </View>
+
+            <View className="pt-1">
+              <AppText className="w-full text-center text-base text-zinc-400">
+                Already have an account?{" "}
+                <AppText
+                  accessibilityRole="link"
+                  accessibilityLabel="Sign In"
+                  onPress={() => router.push("/login")}
+                  className="font-bold text-orbi-glow"
+                >
+                  Sign in
+                </AppText>
+              </AppText>
+            </View>
           </View>
         </View>
       </View>

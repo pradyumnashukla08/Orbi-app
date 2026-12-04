@@ -1,59 +1,117 @@
 import { useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import Toast from "react-native-toast-message";
+import { Ionicons } from "@expo/vector-icons";
+import AppText from "../../components/common/AppText";
 import Button from "../../components/common/Button";
 import { useUserStore } from "../../stores/user/useUserStore";
 import type { CaptureType } from "../../stores/user/useUserStore";
 
-const CAPTURE_MODES: { type: CaptureType; label: string; icon: string; color: string }[] = [
-  { type: "image", label: "Screenshot", icon: "📸", color: "#818cf8" },
-  { type: "link", label: "Link", icon: "🔗", color: "#38bdf8" },
-  { type: "note", label: "Note", icon: "📝", color: "#34d399" },
-  { type: "file", label: "File", icon: "📁", color: "#fbbf24" },
-  { type: "voice", label: "Voice", icon: "🎙️", color: "#f87171" },
+const CAPTURE_MODES: {
+  type: CaptureType;
+  label: string;
+  uploadTitle: string;
+  sampleFile: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  color: string;
+}[] = [
+  {
+    type: "note",
+    label: "Note",
+    uploadTitle: "Upload Note",
+    sampleFile: "Quick_Note.md",
+    icon: "document-text-outline",
+    color: "#34D399",
+  },
+  {
+    type: "link",
+    label: "Link",
+    uploadTitle: "Upload Link",
+    sampleFile: "Saved_Bookmark.url",
+    icon: "link-outline",
+    color: "#38BDF8",
+  },
+  {
+    type: "image",
+    label: "Image",
+    uploadTitle: "Upload Image",
+    sampleFile: "Capture_Image.png",
+    icon: "image-outline",
+    color: "#A78BFA",
+  },
+  {
+    type: "file",
+    label: "File",
+    uploadTitle: "Upload File",
+    sampleFile: "Document_Upload.pdf",
+    icon: "document-outline",
+    color: "#FBBF24",
+  },
+  {
+    type: "voice",
+    label: "Voice",
+    uploadTitle: "Upload Audio",
+    sampleFile: "Voice_Memo.m4a",
+    icon: "mic-outline",
+    color: "#FB7185",
+  },
 ];
 
 const Capture = () => {
   const { addItem, collections } = useUserStore();
   const [selectedType, setSelectedType] = useState<CaptureType>("note");
-  const [title, setTitle] = useState<string>("");
-  const [snippet, setSnippet] = useState<string>("");
-  const [selectedCollection, setSelectedCollection] = useState<string>(collections[0]?.name ?? "Ideas");
+  const [uploadedName, setUploadedName] = useState<string | null>(null);
+  const [selectedCollection, setSelectedCollection] = useState<string>(
+    collections[0]?.name ?? "Ideas"
+  );
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  const handleCapture = async () => {
-    if (!title.trim()) {
-      Toast.show({
-        type: "error",
-        text1: "Title Required",
-        text2: "Please enter a title or thought to capture.",
-      });
-      return;
-    }
+  const activeMode =
+    CAPTURE_MODES.find((mode) => mode.type === selectedType) ?? CAPTURE_MODES[0];
 
+  const handleSelectType = (type: CaptureType) => {
+    setSelectedType(type);
+    setUploadedName(null);
+  };
+
+  const handleUploadPress = () => {
+    setUploadedName(activeMode.sampleFile);
+    Toast.show({
+      type: "info",
+      text1: "File Attached",
+      text2: `${activeMode.sampleFile} ready to save.`,
+    });
+  };
+
+  const handleCapture = async () => {
     setIsSubmitting(true);
     try {
-      // Simulate intelligent AI summarization & organization delay
-      await new Promise((resolve) => setTimeout(resolve, 600));
+      await new Promise((resolve) => setTimeout(resolve, 400));
+
+      const itemTitle =
+        uploadedName ??
+        `${activeMode.label} (${new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        })})`;
 
       addItem({
-        title: title.trim(),
+        title: itemTitle,
         type: selectedType,
-        snippet: snippet.trim() || `Auto-indexed under ${selectedCollection}`,
+        snippet: `Uploaded ${activeMode.label.toLowerCase()} in ${selectedCollection}`,
         collection: selectedCollection,
-        tags: ["smart-capture", selectedType.toLowerCase()],
+        tags: [selectedType.toLowerCase()],
       });
 
       Toast.show({
         type: "success",
-        text1: "Captured Successfully",
-        text2: `Saved into ${selectedCollection} with auto-generated AI tags.`,
+        text1: "Memory Saved",
+        text2: `Added to ${selectedCollection}.`,
       });
 
-      setTitle("");
-      setSnippet("");
+      setUploadedName(null);
       router.push("/user");
     } finally {
       setIsSubmitting(false);
@@ -68,88 +126,100 @@ const Capture = () => {
         className="flex-1 px-5"
       >
         {/* Header */}
-        <View className="flex-row items-center justify-between pb-4 pt-2">
-          <View>
-            <Text className="text-xl font-bold tracking-tight text-white">Capture Anything</Text>
-            <Text className="mt-0.5 text-xs text-slate-400">Save from anywhere, anytime</Text>
+        <View className="flex-row items-center justify-between pb-4 pt-3">
+          <View className="flex-1 pr-2">
+            <AppText className="text-3xl font-bold text-zinc-100">
+              New Memory
+            </AppText>
+            <AppText className="mt-0.5 text-base text-zinc-400">
+              Upload content to your workspace
+            </AppText>
           </View>
 
           <Pressable
             accessibilityLabel="Close capture"
             accessibilityRole="button"
             onPress={() => router.push("/user")}
-            className="h-9 w-9 items-center justify-center rounded-full border border-orbi-border bg-orbi-card"
+            className="h-10 w-10 items-center justify-center rounded-xl border border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
           >
-            <Text className="text-sm font-bold text-slate-400">✕</Text>
+            <Ionicons name="close" size={20} color="#A1A1AA" />
           </Pressable>
         </View>
 
-        {/* Capture Type Selector Grid */}
-        <View className="mb-6 flex-row flex-wrap justify-between gap-2.5">
-          {CAPTURE_MODES.map((mode) => {
-            const isSelected = selectedType === mode.type;
-            return (
-              <Pressable
-                key={mode.type}
-                accessibilityLabel={`Select capture type ${mode.label}`}
-                accessibilityRole="button"
-                onPress={() => setSelectedType(mode.type)}
-                className={`flex-1 min-w-[30%] items-center rounded-2xl border p-3.5 ${
-                  isSelected
-                    ? "border-orbi-primary bg-orbi-primary/20"
-                    : "border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
-                }`}
-              >
-                <Text className="text-2xl mb-1">{mode.icon}</Text>
-                <Text
-                  className={`text-xs font-semibold ${
-                    isSelected ? "text-white" : "text-slate-400"
+        {/* Type Selector */}
+        <View className="mb-5">
+          <AppText className="mb-2.5 text-sm font-bold text-zinc-400">Type</AppText>
+          <View className="flex-row flex-wrap gap-2.5">
+            {CAPTURE_MODES.map((mode) => {
+              const isSelected = selectedType === mode.type;
+              return (
+                <Pressable
+                  key={mode.type}
+                  accessibilityLabel={`Select capture type ${mode.label}`}
+                  accessibilityRole="button"
+                  onPress={() => handleSelectType(mode.type)}
+                  className={`w-[48%] flex-row items-center gap-2.5 rounded-xl border px-4 py-3 ${
+                    isSelected
+                      ? "border-orbi-primary bg-orbi-primary/15"
+                      : "border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
                   }`}
                 >
-                  {mode.label}
-                </Text>
-              </Pressable>
-            );
-          })}
+                  <Ionicons
+                    name={mode.icon}
+                    size={19}
+                    color={isSelected ? "#A78BFA" : mode.color}
+                  />
+                  <AppText
+                    className={`flex-1 text-base font-bold ${
+                      isSelected ? "text-zinc-100" : "text-zinc-300"
+                    }`}
+                  >
+                    {mode.label}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
 
-        {/* Capture Form Input */}
-        <View className="mb-6 rounded-2xl border border-orbi-border bg-orbi-card p-4 gap-3.5">
+        {/* Upload & Collection Card */}
+        <View className="mb-5 gap-4 rounded-xl border border-orbi-border bg-orbi-card p-4">
+          {/* Upload Dropzone */}
           <View>
-            <Text className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Title / Thought
-            </Text>
-            <TextInput
-              value={title}
-              onChangeText={setTitle}
-              placeholder="What are you capturing?"
-              placeholderTextColor="#64748b"
-              accessibilityLabel="Capture title"
-              className="rounded-xl border border-orbi-border bg-orbi-bg px-3.5 py-2.5 text-sm font-medium text-white"
-            />
+            <AppText className="mb-2 text-sm font-bold text-zinc-300">Upload</AppText>
+            <Pressable
+              accessibilityLabel={activeMode.uploadTitle}
+              accessibilityRole="button"
+              onPress={handleUploadPress}
+              className={`items-center justify-center rounded-xl border border-dashed px-4 py-8 active:bg-orbi-cardHover ${
+                uploadedName
+                  ? "border-orbi-primary bg-orbi-primary/10"
+                  : "border-orbi-borderLight bg-orbi-bg"
+              }`}
+            >
+              <View className="mb-3 h-12 w-12 items-center justify-center rounded-xl border border-orbi-border bg-orbi-card">
+                <Ionicons
+                  name={uploadedName ? "checkmark-circle-outline" : "cloud-upload-outline"}
+                  size={24}
+                  color={uploadedName ? "#34D399" : activeMode.color}
+                />
+              </View>
+              <AppText className="w-full text-center text-base font-bold text-zinc-100">
+                {uploadedName ?? activeMode.uploadTitle}
+              </AppText>
+              <AppText className="mt-1 w-full text-center text-sm text-zinc-400">
+                {uploadedName
+                  ? "Attached and ready to save"
+                  : "Tap to choose a file from your device"}
+              </AppText>
+            </Pressable>
           </View>
 
+          {/* Collection Selector */}
           <View>
-            <Text className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Details / Link / Notes
-            </Text>
-            <TextInput
-              value={snippet}
-              onChangeText={setSnippet}
-              placeholder="Paste content, URL, or type context..."
-              placeholderTextColor="#64748b"
-              multiline
-              numberOfLines={3}
-              accessibilityLabel="Capture details"
-              className="rounded-xl border border-orbi-border bg-orbi-bg px-3.5 py-2.5 text-sm font-medium text-white"
-            />
-          </View>
-
-          {/* Collection Target Selector */}
-          <View>
-            <Text className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Save To Collection
-            </Text>
+            <AppText className="mb-2 text-sm font-bold text-zinc-300">
+              Collection
+            </AppText>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
               {collections.map((col) => {
                 const isSelected = selectedCollection === col.name;
@@ -157,20 +227,23 @@ const Capture = () => {
                   <Pressable
                     key={col.id}
                     onPress={() => setSelectedCollection(col.name)}
-                    className={`mr-2 flex-row items-center gap-1.5 rounded-xl border px-3 py-1.5 ${
+                    className={`mr-2 flex-row items-center gap-2 rounded-lg border px-3.5 py-2 ${
                       isSelected
-                        ? "border-orbi-primary bg-orbi-primary/30"
+                        ? "border-zinc-100 bg-zinc-100"
                         : "border-orbi-border bg-orbi-bg active:bg-orbi-cardHover"
                     }`}
                   >
-                    <Text className="text-sm">{col.emoji}</Text>
-                    <Text
-                      className={`text-xs font-semibold ${
-                        isSelected ? "text-white" : "text-slate-400"
+                    <View
+                      style={{ backgroundColor: col.accentColor }}
+                      className="h-2.5 w-2.5 rounded-full"
+                    />
+                    <AppText
+                      className={`text-sm font-bold ${
+                        isSelected ? "text-zinc-950" : "text-zinc-300"
                       }`}
                     >
-                      {col.name}
-                    </Text>
+                      {`${col.name}\u2002`}
+                    </AppText>
                   </Pressable>
                 );
               })}
@@ -178,35 +251,15 @@ const Capture = () => {
           </View>
         </View>
 
-        {/* Big Central Tap to Capture CTA Button */}
-        <View className="mb-6 items-center">
-          <Pressable
-            accessibilityLabel="Tap to capture button"
-            accessibilityRole="button"
-            onPress={handleCapture}
-            disabled={isSubmitting}
-            className="h-24 w-24 items-center justify-center rounded-full border-4 border-orbi-primary/30 bg-gradient-to-tr from-orbi-primary to-orbi-glow shadow-xl shadow-purple-500/50 active:scale-95"
-          >
-            <Text className="text-3xl text-white">✨</Text>
-            <Text className="text-[10px] font-bold text-white uppercase mt-0.5">Capture</Text>
-          </Pressable>
-          <Text className="mt-3 text-xs font-medium text-slate-400">
-            Tap to capture or save to your knowledge graph
-          </Text>
-        </View>
-
-        {/* Smart Capture Feature Banner */}
-        <View className="flex-row items-center gap-3 rounded-2xl border border-orbi-border bg-orbi-card p-3.5">
-          <View className="h-9 w-9 items-center justify-center rounded-xl bg-purple-950 border border-purple-800/60">
-            <Text className="text-base">⚡</Text>
-          </View>
-          <View className="flex-1">
-            <Text className="text-xs font-bold text-white">Smart Auto-Capture</Text>
-            <Text className="text-[11px] text-slate-400">
-              Auto-organize • AI summaries • Intelligent tagging
-            </Text>
-          </View>
-        </View>
+        {/* Primary Save Action */}
+        <Button
+          title="Save Memory"
+          variant="primary"
+          size="lg"
+          isLoading={isSubmitting}
+          onPress={handleCapture}
+          accessibilityLabel="Save Memory"
+        />
       </ScrollView>
     </SafeAreaView>
   );

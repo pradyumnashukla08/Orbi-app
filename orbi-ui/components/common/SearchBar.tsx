@@ -1,4 +1,7 @@
-import { Pressable, Text, TextInput, View } from "react-native";
+import { useState } from "react";
+import { Pressable, TextInput, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import AppText from "./AppText";
 
 type SearchBarProps = {
   placeholder?: string;
@@ -12,7 +15,7 @@ type SearchBarProps = {
 };
 
 const SearchBar = ({
-  placeholder = "Ask Orbi anything...",
+  placeholder = "Search memories...",
   value = "",
   onChangeText,
   onSubmit,
@@ -21,38 +24,52 @@ const SearchBar = ({
   isReadOnly = false,
   className = "",
 }: SearchBarProps) => {
+  const [isFocused, setIsFocused] = useState(false);
+
   if (isReadOnly && onPress) {
     return (
       <Pressable
         accessibilityLabel="Search input trigger"
         accessibilityRole="button"
         onPress={onPress}
-        className={`flex-row items-center justify-between rounded-2xl border border-orbi-border bg-orbi-card px-4 py-3.5 active:border-orbi-primary/50 ${className}`}
+        className={`flex-row items-center justify-between rounded-xl border border-orbi-border bg-orbi-card px-4 py-3.5 active:bg-orbi-cardHover ${className}`}
       >
-        <View className="flex-row items-center gap-2.5">
-          <Text className="text-base text-orbi-primary">✦</Text>
-          <Text className="text-sm font-medium text-slate-400">{placeholder}</Text>
+        <View className="flex-1 flex-row items-center gap-2.5 pr-2">
+          <Ionicons name="search-outline" size={19} color="#71717A" />
+          <AppText className="flex-1 text-base font-normal text-zinc-400">
+            {placeholder}
+          </AppText>
         </View>
-        <Text className="text-base text-slate-400">🎙️</Text>
+        <View className="rounded-lg border border-orbi-border bg-orbi-bg px-2 py-1">
+          <Ionicons name="mic-outline" size={17} color="#71717A" />
+        </View>
       </Pressable>
     );
   }
 
   return (
     <View
-      className={`flex-row items-center justify-between rounded-2xl border border-orbi-border bg-orbi-card px-4 py-2.5 focus:border-orbi-primary ${className}`}
+      className={`flex-row items-center justify-between rounded-xl border bg-orbi-card px-4 py-3 ${
+        isFocused ? "border-orbi-borderLight" : "border-orbi-border"
+      } ${className}`}
     >
-      <View className="flex-1 flex-row items-center gap-2.5">
-        <Text className="text-base text-orbi-primary">✦</Text>
+      <View className="flex-1 flex-row items-center gap-2.5 pr-2">
+        <Ionicons
+          name="search-outline"
+          size={19}
+          color={isFocused ? "#A78BFA" : "#71717A"}
+        />
         <TextInput
           value={value}
           onChangeText={onChangeText}
           onSubmitEditing={onSubmit}
+          onFocus={() => setIsFocused(true)}
+          onBlur={() => setIsFocused(false)}
           placeholder={placeholder}
-          placeholderTextColor="#64748b"
+          placeholderTextColor="#71717A"
           returnKeyType="search"
           accessibilityLabel={placeholder}
-          className="flex-1 text-sm font-medium text-white"
+          className="flex-1 text-base font-normal text-zinc-100"
         />
       </View>
       {onVoicePress ? (
@@ -62,7 +79,7 @@ const SearchBar = ({
           onPress={onVoicePress}
           className="p-1 active:opacity-70"
         >
-          <Text className="text-base text-slate-400">🎙️</Text>
+          <Ionicons name="mic-outline" size={20} color="#A1A1AA" />
         </Pressable>
       ) : null}
     </View>

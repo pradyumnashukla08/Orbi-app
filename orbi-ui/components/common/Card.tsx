@@ -9,7 +9,7 @@ type CardProps = {
 };
 
 const Card = ({ children, className = "", onPress, accessibilityLabel }: CardProps) => {
-  const baseClassName = `rounded-2xl border border-slate-800 bg-slate-900/90 p-5 ${className}`;
+  const baseClassName = `rounded-xl border border-orbi-border bg-orbi-card p-4 ${className}`;
 
   if (onPress) {
     return (
@@ -17,7 +17,7 @@ const Card = ({ children, className = "", onPress, accessibilityLabel }: CardPro
         accessibilityLabel={accessibilityLabel}
         accessibilityRole="button"
         onPress={onPress}
-        className={`${baseClassName} active:border-slate-700 active:bg-slate-800/90`}
+        className={`${baseClassName} active:border-orbi-borderLight active:bg-orbi-cardHover`}
       >
         {children}
       </Pressable>

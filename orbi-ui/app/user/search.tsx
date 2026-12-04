@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import AppText from "../../components/common/AppText";
 import SearchBar from "../../components/common/SearchBar";
 import RecentItemCard from "../../components/user/RecentItemCard";
 import MemoryDetailModal from "../../components/user/MemoryDetailModal";
@@ -45,19 +47,20 @@ const AISearch = () => {
   const handleSearchSubmit = () => {
     if (searchQuery.trim().length > 0) {
       setAiAnswer(
-        `Based on your saved notes and links, "${searchQuery}" is referenced in your ${
+        `Matched "${searchQuery}" in ${
           filteredItems[0]?.collection ?? "Work"
-        } collection with key focus on technical architecture and growth milestones.`
+        } (${filteredItems.length} item${filteredItems.length === 1 ? "" : "s"} found).`
       );
     }
   };
 
   const handleSelectRecentSearch = (term: string) => {
     setSearchQuery(term);
+    const matchCount = items.filter((i) =>
+      i.title.toLowerCase().includes(term.toLowerCase())
+    ).length;
     setAiAnswer(
-      `Synthesized AI results for "${term}": Found ${
-        items.filter((i) => i.title.toLowerCase().includes(term.toLowerCase())).length
-      } matching documents across your second brain.`
+      `Found ${matchCount} matching item${matchCount === 1 ? "" : "s"} for "${term}".`
     );
   };
 
@@ -65,15 +68,16 @@ const AISearch = () => {
     <SafeAreaView className="flex-1 bg-orbi-bg">
       <ScrollView
         contentContainerStyle={{ paddingBottom: 90 }}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         className="flex-1 px-5"
       >
         {/* Header */}
-        <View className="pb-3 pt-2">
-          <Text className="text-xl font-bold tracking-tight text-white">Find Anything</Text>
-          <Text className="mt-0.5 text-xs text-slate-400">
-            Natural language search across all your saved notes, links, and audio
-          </Text>
+        <View className="pb-3 pt-3">
+          <AppText className="text-3xl font-bold text-zinc-100">Search</AppText>
+          <AppText className="mt-1 text-base text-zinc-400">
+            Find notes, links, files, and voice memos
+          </AppText>
         </View>
 
         {/* Search Input */}
@@ -85,7 +89,7 @@ const AISearch = () => {
               if (text.length === 0) setAiAnswer(null);
             }}
             onSubmit={handleSearchSubmit}
-            placeholder="e.g. 'that YouTube video about AI tools'"
+            placeholder="e.g. distributed systems, pitch notes..."
           />
         </View>
 
@@ -100,72 +104,74 @@ const AISearch = () => {
                   accessibilityLabel={`Filter by ${tab.label}`}
                   accessibilityRole="button"
                   onPress={() => setActiveFilter(tab.key)}
-                  className={`mr-2 rounded-xl border px-3.5 py-1.5 ${
+                  className={`mr-2 rounded-lg border px-4 py-2 ${
                     active
-                      ? "border-orbi-primary bg-orbi-primary"
+                      ? "border-zinc-100 bg-zinc-100"
                       : "border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
                   }`}
                 >
-                  <Text
-                    className={`text-xs font-semibold ${
-                      active ? "text-white" : "text-slate-400"
+                  <AppText
+                    className={`text-sm font-bold ${
+                      active ? "text-zinc-950" : "text-zinc-400"
                     }`}
                   >
-                    {tab.label}
-                  </Text>
+                    {`\u2009${tab.label}\u2002`}
+                  </AppText>
                 </Pressable>
               );
             })}
           </ScrollView>
         </View>
 
-        {/* AI Instant Answer Card */}
+        {/* Answer / Summary Card */}
         {aiAnswer ? (
-          <View className="mb-5 rounded-2xl border border-orbi-glow/40 bg-gradient-to-b from-purple-950/40 to-orbi-card p-4">
-            <View className="mb-2 flex-row items-center gap-2">
-              <Text className="text-sm">✨</Text>
-              <Text className="text-xs font-bold uppercase tracking-wider text-orbi-glow">
-                AI Synthesis
-              </Text>
+          <View className="mb-5 rounded-xl border border-orbi-primary/40 bg-orbi-card p-4">
+            <View className="mb-1.5 flex-row items-center gap-1.5">
+              <Ionicons name="sparkles-outline" size={17} color="#A78BFA" />
+              <AppText className="text-sm font-bold text-orbi-glow">Summary</AppText>
             </View>
-            <Text className="text-sm leading-relaxed text-slate-200">{aiAnswer}</Text>
+            <AppText className="text-base leading-6 text-zinc-200">{aiAnswer}</AppText>
           </View>
         ) : (
           <Pressable
-            accessibilityLabel="AI Search & Answers promo"
+            accessibilityLabel="Ask across saved items"
             accessibilityRole="button"
             onPress={handleSearchSubmit}
-            className="mb-5 flex-row items-center justify-between rounded-2xl border border-orbi-border bg-orbi-card p-4 active:border-orbi-primary/40"
+            className="mb-5 flex-row items-center justify-between rounded-xl border border-orbi-border bg-orbi-card p-4 active:bg-orbi-cardHover"
           >
-            <View className="flex-row items-center gap-3">
-              <View className="h-10 w-10 items-center justify-center rounded-xl bg-purple-950 border border-purple-800/60">
-                <Text className="text-base">✨</Text>
+            <View className="flex-1 flex-row items-center gap-3 pr-2">
+              <View className="h-10 w-10 items-center justify-center rounded-lg border border-orbi-border bg-orbi-bg">
+                <Ionicons name="sparkles-outline" size={19} color="#A78BFA" />
               </View>
-              <View>
-                <Text className="text-sm font-bold text-white">AI Search & Answers</Text>
-                <Text className="text-xs text-slate-400">
-                  Get instant answers from your saved content
-                </Text>
+              <View className="flex-1">
+                <AppText className="text-base font-bold text-zinc-100">
+                  Instant answers
+                </AppText>
+                <AppText className="mt-0.5 text-sm text-zinc-400">
+                  Query across your saved memories
+                </AppText>
               </View>
             </View>
-            <Text className="text-slate-500">›</Text>
+            <Ionicons name="chevron-forward" size={17} color="#71717A" />
           </Pressable>
         )}
 
         {/* Search Results or Recent Searches */}
         {searchQuery.trim().length > 0 ? (
           <View>
-            <Text className="mb-3 text-sm font-bold text-white">
+            <AppText className="mb-3 text-sm font-bold text-zinc-400">
               Results ({filteredItems.length})
-            </Text>
+            </AppText>
+
             {filteredItems.length === 0 ? (
-              <View className="items-center rounded-2xl border border-orbi-border bg-orbi-card p-8">
-                <Text className="text-sm font-semibold text-slate-400">
-                  No matching memories found
-                </Text>
-                <Text className="mt-1 text-xs text-slate-500">
-                  Try asking in broader terms or clear filter tags.
-                </Text>
+              <View className="items-center rounded-xl border border-orbi-border bg-orbi-card p-8">
+                <Ionicons name="search-outline" size={24} color="#52525B" />
+                <AppText className="mt-2.5 text-base font-bold text-zinc-300">
+                  No matching items
+                </AppText>
+                <AppText className="mt-1 text-center text-sm text-zinc-500">
+                  Try broader keywords or clear active filters.
+                </AppText>
               </View>
             ) : (
               <View className="gap-2.5">
@@ -184,15 +190,20 @@ const AISearch = () => {
           </View>
         ) : (
           <View>
-            <View className="mb-3 flex-row items-center justify-between">
-              <Text className="text-sm font-bold text-white">Recent Searches</Text>
+            <View className="mb-2.5 flex-row items-center justify-between">
+              <AppText className="flex-1 text-sm font-bold text-zinc-400">
+                Recent searches
+              </AppText>
               {recentSearches.length > 0 && (
                 <Pressable
                   accessibilityLabel="Clear recent searches"
                   accessibilityRole="button"
                   onPress={clearRecentSearches}
+                  className="min-w-[60px]"
                 >
-                  <Text className="text-xs font-semibold text-slate-400">Clear</Text>
+                  <AppText className="w-full text-right text-sm font-bold text-zinc-400">
+                    Clear
+                  </AppText>
                 </Pressable>
               )}
             </View>
@@ -204,13 +215,15 @@ const AISearch = () => {
                   accessibilityLabel={`Search for ${search}`}
                   accessibilityRole="button"
                   onPress={() => handleSelectRecentSearch(search)}
-                  className="flex-row items-center justify-between rounded-xl border border-orbi-border/60 bg-orbi-card/80 px-4 py-3 active:bg-orbi-cardHover"
+                  className="flex-row items-center justify-between rounded-xl border border-orbi-border bg-orbi-card px-4 py-3.5 active:bg-orbi-cardHover"
                 >
-                  <View className="flex-row items-center gap-3">
-                    <Text className="text-xs text-slate-500">🔍</Text>
-                    <Text className="text-sm font-medium text-slate-300">{search}</Text>
+                  <View className="flex-1 flex-row items-center gap-2.5 pr-2">
+                    <Ionicons name="time-outline" size={18} color="#71717A" />
+                    <AppText className="flex-1 text-base text-zinc-200">
+                      {search}
+                    </AppText>
                   </View>
-                  <Text className="text-xs text-slate-500">↗</Text>
+                  <Ionicons name="arrow-up-outline" size={16} color="#71717A" />
                 </Pressable>
               ))}
             </View>
@@ -218,7 +231,6 @@ const AISearch = () => {
         )}
       </ScrollView>
 
-      {/* Memory Detail & Edit/Delete Modal */}
       <MemoryDetailModal
         visible={detailModalVisible}
         item={selectedItem}

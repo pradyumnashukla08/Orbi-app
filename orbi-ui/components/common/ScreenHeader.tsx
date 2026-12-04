@@ -1,6 +1,8 @@
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import AppText from "./AppText";
 
 type ScreenHeaderProps = {
   title: string;
@@ -29,21 +31,25 @@ const ScreenHeader = ({
 
   return (
     <View className={`flex-row items-center justify-between pb-4 pt-2 ${className}`}>
-      <View className="flex-row items-center gap-3">
+      <View className="flex-1 flex-row items-center gap-3 pr-2">
         {showBack && (
           <Pressable
             accessibilityLabel="Go back"
             accessibilityRole="button"
             onPress={handleBack}
-            className="h-10 w-10 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 active:bg-slate-800"
+            className="h-10 w-10 items-center justify-center rounded-xl border border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
           >
-            <Text className="text-lg font-bold text-slate-300">←</Text>
+            <Ionicons name="chevron-back" size={20} color="#D4D4D8" />
           </Pressable>
         )}
-        <View>
-          <Text className="text-xl font-bold tracking-tight text-white">{title}</Text>
+        <View className="flex-1">
+          <AppText className="text-2xl font-bold tracking-tight text-zinc-100">
+            {title}
+          </AppText>
           {subtitle ? (
-            <Text className="mt-0.5 text-xs font-medium text-slate-400">{subtitle}</Text>
+            <AppText className="mt-0.5 text-sm font-normal text-zinc-400">
+              {subtitle}
+            </AppText>
           ) : null}
         </View>
       </View>

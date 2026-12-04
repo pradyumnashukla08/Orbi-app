@@ -1,5 +1,6 @@
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
 import type { ReactNode } from "react";
+import AppText from "./AppText";
 
 export type ButtonVariant = "primary" | "secondary" | "outline" | "danger" | "ghost";
 export type ButtonSize = "sm" | "md" | "lg";
@@ -19,31 +20,31 @@ type ButtonProps = {
 };
 
 const VARIANT_CONTAINER_STYLES: Record<ButtonVariant, string> = {
-  primary: "bg-indigo-600 active:bg-indigo-700 border-indigo-500",
-  secondary: "bg-slate-800 active:bg-slate-700 border-slate-700",
-  outline: "bg-transparent active:bg-slate-800/50 border-slate-700",
-  danger: "bg-rose-600 active:bg-rose-700 border-rose-500",
-  ghost: "bg-transparent active:bg-slate-800/30 border-transparent",
+  primary: "bg-orbi-primary active:bg-orbi-primaryDark border-orbi-primary",
+  secondary: "bg-orbi-card active:bg-orbi-cardHover border-orbi-border",
+  outline: "bg-transparent active:bg-orbi-cardHover border-orbi-borderLight",
+  danger: "bg-rose-600/15 active:bg-rose-600/25 border-rose-500/30",
+  ghost: "bg-transparent active:bg-orbi-cardHover border-transparent",
 };
 
 const VARIANT_TEXT_STYLES: Record<ButtonVariant, string> = {
-  primary: "text-white font-semibold",
-  secondary: "text-slate-200 font-medium",
-  outline: "text-slate-300 font-medium",
-  danger: "text-white font-semibold",
-  ghost: "text-slate-400 font-medium",
+  primary: "text-white font-bold",
+  secondary: "text-zinc-100 font-bold",
+  outline: "text-zinc-200 font-bold",
+  danger: "text-rose-400 font-bold",
+  ghost: "text-zinc-400 font-normal",
 };
 
 const SIZE_CONTAINER_STYLES: Record<ButtonSize, string> = {
-  sm: "px-3 py-1.5 rounded-lg",
-  md: "px-4 py-2.5 rounded-xl",
-  lg: "px-5 py-3.5 rounded-xl",
+  sm: "px-4 py-2.5 rounded-lg",
+  md: "px-5 py-3.5 rounded-xl",
+  lg: "px-6 py-4 rounded-xl",
 };
 
 const SIZE_TEXT_STYLES: Record<ButtonSize, string> = {
-  sm: "text-xs",
-  md: "text-sm",
-  lg: "text-base",
+  sm: "text-sm",
+  md: "text-base",
+  lg: "text-lg",
 };
 
 const Button = ({
@@ -78,13 +79,13 @@ const Button = ({
           color={variant === "outline" || variant === "ghost" ? "#cbd5e1" : "#ffffff"}
         />
       ) : (
-        <View className="flex-row items-center justify-center gap-2">
+        <View className="w-full flex-row items-center justify-center gap-2">
           {leftIcon}
-          <Text
-            className={`${VARIANT_TEXT_STYLES[variant]} ${SIZE_TEXT_STYLES[size]} ${textClassName}`}
+          <AppText
+            className={`${!leftIcon && !rightIcon ? "w-full text-center" : ""} ${VARIANT_TEXT_STYLES[variant]} ${SIZE_TEXT_STYLES[size]} ${textClassName}`}
           >
             {title}
-          </Text>
+          </AppText>
           {rightIcon}
         </View>
       )}
