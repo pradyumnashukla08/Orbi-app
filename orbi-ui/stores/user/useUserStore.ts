@@ -108,6 +108,7 @@ const INITIAL_COLLECTIONS: Collection[] = [
   { id: "col-4", name: "Learning", count: 112, emoji: "📚", accentColor: "#3b82f6" },
   { id: "col-5", name: "Finance", count: 38, emoji: "📊", accentColor: "#10b981" },
   { id: "col-6", name: "Travel", count: 61, emoji: "✈️", accentColor: "#06b6d4" },
+  { id: "col-7", name: "Screenshots", count: 0, emoji: "📸", accentColor: "#818cf8" },
 ];
 
 export const useUserStore = create<UserState>()(
