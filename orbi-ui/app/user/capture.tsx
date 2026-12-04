@@ -8,14 +8,18 @@ import Button from "../../components/common/Button";
 import { useUserStore } from "../../stores/user/useUserStore";
 import type { CaptureType } from "../../stores/user/useUserStore";
 import api from "../../config/api";
+import clientCatchError from "../../config/clientCatchError";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-type PendingImage = {
-  title: string;
-  collection: string;
-  mimeType: "image/jpeg" | "image/png" | "image/webp";
+type ImageMimeType = "image/jpeg" | "image/png" | "image/webp";
+
+type PickedImage = {
+  mimeType: ImageMimeType;
   dataUrl: string;
 };
+
+const getImageMimeType = (mimeType?: string): ImageMimeType =>
+  mimeType === "image/png" ? "image/png" : mimeType === "image/webp" ? "image/webp" : "image/jpeg";
 
 const PENDING_IMAGE_KEY = "orbi-pending-images";
 
@@ -29,18 +33,18 @@ const CAPTURE_MODES: { type: CaptureType; label: string; icon: string; color: st
 
 const Capture = () => {
   const { addItem, collections, accessToken } = useUserStore();
-  const [image, setImage] = useState<PendingImage | null>(null);
+  const [image, setImage] = useState<PickedImage | null>(null);
   const [selectedType, setSelectedType] = useState<CaptureType>("note");
   const [title, setTitle] = useState<string>("");
   const [snippet, setSnippet] = useState<string>("");
   const [selectedCollection, setSelectedCollection] = useState<string>(collections[0]?.name ?? "Ideas");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  const pickImage = async () => {
+  const pickImage = async (): Promise<PickedImage | null> => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
       Toast.show({ type: "error", text1: "Permission required", text2: "Gallery permission is needed to choose an image." });
-      return;
+      return null;
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -49,17 +53,19 @@ const Capture = () => {
       base64: true,
     });
     const asset = result.canceled ? undefined : result.assets[0];
-    if (!asset?.base64) return;
+    if (!asset?.base64) return null;
 
-    const mimeType = asset.mimeType === "image/png" ? "image/png" : asset.mimeType === "image/webp" ? "image/webp" : "image/jpeg";
-    setImage({ title: title.trim() || "Captured image", collection: selectedCollection, mimeType, dataUrl: `data:${mimeType};base64,${asset.base64}` });
+    const mimeType = getImageMimeType(asset.mimeType);
+    const picked = { mimeType, dataUrl: `data:${mimeType};base64,${asset.base64}` };
+    setImage(picked);
+    return picked;
   };
 
-  const captureImage = async () => {
+  const captureImage = async (): Promise<PickedImage | null> => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
       Toast.show({ type: "error", text1: "Permission required", text2: "Camera permission is needed to capture an image." });
-      return;
+      return null;
     }
 
     const result = await ImagePicker.launchCameraAsync({
@@ -68,10 +74,12 @@ const Capture = () => {
       base64: true,
     });
     const asset = result.canceled ? undefined : result.assets[0];
-    if (!asset?.base64) return;
+    if (!asset?.base64) return null;
 
-    const mimeType = asset.mimeType === "image/png" ? "image/png" : asset.mimeType === "image/webp" ? "image/webp" : "image/jpeg";
-    setImage({ title: title.trim() || "Captured image", collection: selectedCollection, mimeType, dataUrl: `data:${mimeType};base64,${asset.base64}` });
+    const mimeType = getImageMimeType(asset.mimeType);
+    const picked = { mimeType, dataUrl: `data:${mimeType};base64,${asset.base64}` };
+    setImage(picked);
+    return picked;
   };
 
   const handleCapture = async () => {
@@ -87,11 +95,15 @@ const Capture = () => {
     setIsSubmitting(true);
     try {
       if (selectedType === "image") {
-        if (!image) {
-          await pickImage();
-          return;
-        }
-        const pending: PendingImage = { ...image, title: title.trim(), collection: selectedCollection };
+        const picked = image ?? (await pickImage());
+        if (!picked) return;
+
+        const pending = {
+          title: title.trim(),
+          collection: selectedCollection,
+          mimeType: picked.mimeType,
+          dataUrl: picked.dataUrl,
+        };
         await AsyncStorage.setItem(PENDING_IMAGE_KEY, JSON.stringify(pending));
         if (!accessToken) throw new Error("Authentication required");
         await api.post("/images", pending, {
@@ -120,12 +132,8 @@ const Capture = () => {
       setSnippet("");
       setImage(null);
       router.push("/user");
-    } catch {
-      Toast.show({
-        type: "error",
-        text1: "Image sync failed",
-        text2: "The image remains saved locally and can be retried.",
-      });
+    } catch (error: unknown) {
+      clientCatchError(error);
     } finally {
       setIsSubmitting(false);
     }
@@ -201,9 +209,16 @@ const Capture = () => {
           </View>
 
           {selectedType === "image" && (
-            <View className="flex-row gap-2">
-              <Button title="Gallery" variant="secondary" size="md" onPress={pickImage} className="flex-1" />
-              <Button title="Camera" variant="secondary" size="md" onPress={captureImage} className="flex-1" />
+            <View className="gap-2">
+              <View className="flex-row gap-2">
+                <Button title="Gallery" variant="secondary" size="md" onPress={pickImage} className="flex-1" />
+                <Button title="Camera" variant="secondary" size="md" onPress={captureImage} className="flex-1" />
+              </View>
+              {image && (
+                <Text className="text-xs font-semibold text-emerald-400">
+                  Image ready — tap Capture to save it to the backend.
+                </Text>
+              )}
             </View>
           )}
 
