@@ -145,13 +145,23 @@ const Home = () => {
         {/* Recent Items Section */}
         <View className="mb-4 flex-row items-center justify-between">
           <Text className="text-base font-bold text-white">Recent</Text>
-          <Pressable
-            accessibilityLabel="See all collections"
-            accessibilityRole="button"
-            onPress={() => router.push("/user/collections")}
-          >
-            <Text className="text-xs font-semibold text-orbi-primary">See all</Text>
-          </Pressable>
+          <View className="flex-row items-center gap-3">
+            <Pressable
+              accessibilityLabel="Open saved image gallery"
+              accessibilityRole="button"
+              onPress={() => router.push("/user/gallery")}
+            >
+              <Text className="text-xs font-semibold text-slate-300">Gallery</Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityLabel="See all collections"
+              accessibilityRole="button"
+              onPress={() => router.push("/user/collections")}
+            >
+              <Text className="text-xs font-semibold text-orbi-primary">See all</Text>
+            </Pressable>
+          </View>
         </View>
 
         <View className="gap-2.5">

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { router } from "expo-router";
 import Toast from "react-native-toast-message";
 import CollectionCard from "../../components/user/CollectionCard";
 import RecentItemCard from "../../components/user/RecentItemCard";
@@ -46,14 +47,25 @@ const Collections = () => {
             <Text className="mt-0.5 text-xs text-slate-400">Organize your world</Text>
           </View>
 
-          <Pressable
-            accessibilityLabel="Add new collection"
-            accessibilityRole="button"
-            onPress={() => setCreateModalVisible(true)}
-            className="h-9 w-9 items-center justify-center rounded-xl border border-orbi-border bg-orbi-card active:border-orbi-primary/40"
-          >
-            <Text className="text-base font-bold text-white">+</Text>
-          </Pressable>
+          <View className="flex-row items-center gap-2">
+            <Pressable
+              accessibilityLabel="Open saved image gallery"
+              accessibilityRole="button"
+              onPress={() => router.push("/user/gallery")}
+              className="h-9 w-9 items-center justify-center rounded-xl border border-orbi-border bg-orbi-card active:border-orbi-primary/40"
+            >
+              <Text className="text-base">🖼️</Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityLabel="Add new collection"
+              accessibilityRole="button"
+              onPress={() => setCreateModalVisible(true)}
+              className="h-9 w-9 items-center justify-center rounded-xl border border-orbi-border bg-orbi-card active:border-orbi-primary/40"
+            >
+              <Text className="text-base font-bold text-white">+</Text>
+            </Pressable>
+          </View>
         </View>
 
         {/* Filter Pills */}
