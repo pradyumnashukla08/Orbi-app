@@ -108,7 +108,7 @@ export const errorHandler = (
   const isDevelopment = env.NODE_ENV === 'development';
 
   console.error(
-    `[error] ${req.method} ${req.originalUrl} -> ${statusCode} (requestId: ${req.id})`,
+    `[error] ${req.method} ${req.path} -> ${statusCode} (requestId: ${req.id})`,
   );
 
   if (statusCode >= 500) {

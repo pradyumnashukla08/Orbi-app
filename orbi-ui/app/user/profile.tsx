@@ -1,3 +1,5 @@
+import api from "../../config/api";
+import clientCatchError from "../../config/clientCatchError";
 import { useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -66,7 +68,12 @@ const Profile = () => {
   };
 
   // Real action: Sign out with safety
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await api.post("/auth/logout", {}, { headers: { Authorization: "Bearer " + useUserStore.getState().accessToken } });
+    } catch (error) {
+      clientCatchError(error);
+    }
     logout();
     Toast.show({
       type: "info",

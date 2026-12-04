@@ -12,6 +12,7 @@ export type BrainItem = {
   timestamp: string;
   collection: string;
   tags: string[];
+  remoteId?: string;
 };
 
 export type Collection = {
@@ -37,6 +38,8 @@ export type UserState = {
   accessToken: string | null;
   refreshToken: string | null;
 
+  accountEmail: string;
+  accounts: Record<string, Pick<UserState, "items" | "collections" | "recentSearches" | "plan" | "aiProcessedCount">>;
   // Actions
   setHasHydrated: (hydrated: boolean) => void;
   login: (name?: string, email?: string) => void;
@@ -111,6 +114,8 @@ const INITIAL_COLLECTIONS: Collection[] = [
   { id: "col-7", name: "Screenshots", count: 0, emoji: "📸", accentColor: "#818cf8" },
 ];
 
+const emptyAccount = { items: [], collections: INITIAL_COLLECTIONS.map(c => ({...c, count: 0})), recentSearches: [], plan: "Free", aiProcessedCount: 0 };
+
 export const useUserStore = create<UserState>()(
   persist(
     (set) => ({
@@ -133,23 +138,35 @@ export const useUserStore = create<UserState>()(
       accessToken: null,
       refreshToken: null,
 
+      accountEmail: "",
+      accounts: {},
       setHasHydrated: (hydrated) => set({ hasHydrated: hydrated }),
 
       login: (name, email) =>
         set((state) => ({
+          accountEmail: email ?? state.accountEmail,
+          ...(email && (state.accountEmail || state.userEmail) !== email ? (state.accounts[email] ?? emptyAccount) : {}),
           isAuthenticated: true,
           userName: name !== undefined ? name : state.userName,
           userEmail: email !== undefined ? email : state.userEmail,
         })),
 
       logout: () =>
-        set({
+        set((state) => ({
+          accountEmail: "",
+          accounts: state.accountEmail ? { ...state.accounts, [state.accountEmail]: {
+            items: state.items, collections: state.collections, recentSearches: state.recentSearches,
+            plan: state.plan, aiProcessedCount: state.aiProcessedCount
+          } } : state.accounts,
+          ...emptyAccount,
+          searchQuery: "",
+          activeFilter: "all",
           isAuthenticated: false,
           userName: "",
           userEmail: "",
           accessToken: null,
           refreshToken: null,
-        }),
+        })),
 
       setAuthTokens: (accessToken, refreshToken) =>
         set({ accessToken, refreshToken, isAuthenticated: true }),
@@ -168,6 +185,11 @@ export const useUserStore = create<UserState>()(
             },
             ...state.items,
           ],
+          collections: state.collections.map((col) =>
+            col.name.toLowerCase() === newItem.collection.toLowerCase()
+              ? { ...col, count: col.count + 1 }
+              : col
+          ),
           aiProcessedCount: state.aiProcessedCount + 1,
         })),
 
@@ -180,14 +202,45 @@ export const useUserStore = create<UserState>()(
 
       // New actions for editing and deleting items
       editItem: (updatedItem: BrainItem) =>
-        set((state) => ({
-          items: state.items.map((it) => (it.id === updatedItem.id ? { ...it, ...updatedItem } : it)),
-        })),
+        set((state) => {
+          const previousItem = state.items.find((it) => it.id === updatedItem.id);
+          const collectionChanged =
+            previousItem &&
+            previousItem.collection.toLowerCase() !== updatedItem.collection.toLowerCase();
+
+          return {
+            items: state.items.map((it) =>
+              it.id === updatedItem.id ? { ...it, ...updatedItem } : it
+            ),
+            collections: collectionChanged
+              ? state.collections.map((col) => {
+                  const lower = col.name.toLowerCase();
+                  if (lower === previousItem.collection.toLowerCase()) {
+                    return { ...col, count: Math.max(0, col.count - 1) };
+                  }
+                  if (lower === updatedItem.collection.toLowerCase()) {
+                    return { ...col, count: col.count + 1 };
+                  }
+                  return col;
+                })
+              : state.collections,
+          };
+        }),
 
       deleteItem: (id: string) =>
-        set((state) => ({
-          items: state.items.filter((it) => it.id !== id),
-        })),
+        set((state) => {
+          const removedItem = state.items.find((it) => it.id === id);
+          return {
+            items: state.items.filter((it) => it.id !== id),
+            collections: removedItem
+              ? state.collections.map((col) =>
+                  col.name.toLowerCase() === removedItem.collection.toLowerCase()
+                    ? { ...col, count: Math.max(0, col.count - 1) }
+                    : col
+                )
+              : state.collections,
+          };
+        }),
 
       // New action for adding a collection
       addCollection: (newCollection: Collection) =>
@@ -208,6 +261,8 @@ export const useUserStore = create<UserState>()(
         items: state.items,
         collections: state.collections,
         recentSearches: state.recentSearches,
+        accountEmail: state.accountEmail,
+        accounts: state.accounts,
         plan: state.plan,
         aiProcessedCount: state.aiProcessedCount,
         accessToken: state.accessToken,

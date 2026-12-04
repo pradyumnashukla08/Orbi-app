@@ -21,17 +21,21 @@ export const sendMail = async (options: SendMailOptions): Promise<void> => {
 
   if (!isMailConfigured || !mailTransporter || !mailFrom) {
     if (env.NODE_ENV !== 'production') {
-      console.log(`[mail] (dev) To: ${to}, Subject: ${subject}`);
+      console.log(`[mail] (dev) To: ${Array.isArray(to) ? to.join(', ') : to}, Subject: ${subject}`);
+      if (text) {
+        console.log(`[mail] (dev) Body:\n${text}`);
+      }
       return;
     }
     throw new Error('Email service is not configured');
   }
 
-  await mailTransporter.sendMail({
+  const info = await mailTransporter.sendMail({
     from: { name: env.MAIL_FROM_NAME, address: mailFrom },
     to,
     subject,
     html,
     text,
   });
+  console.log(`[mail] Accepted: ${info.accepted.join(', ') || 'none'}, Rejected: ${info.rejected.join(', ') || 'none'}, messageId: ${info.messageId}`);
 };

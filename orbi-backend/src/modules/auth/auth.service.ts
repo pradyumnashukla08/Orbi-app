@@ -28,14 +28,19 @@ const createOtp = (): string => randomInt(100000, 1000000).toString();
 const googleClient = new OAuth2Client();
 
 export const signup = async (input: SignupInput): Promise<SignupResult> => {
-  const existingUser = await User.exists({ email: input.email });
+  const existingUser = await User.findOne({ email: input.email });
 
-  if (existingUser) {
+  if (existingUser && existingUser.isVerified) {
+    throw ApiError.conflict('Email already registered');
+  }
+
+  if (existingUser && existingUser.provider !== 'local') {
     throw ApiError.conflict('Email already registered');
   }
 
   const otp = createOtp();
   const otpHash = hashValue(otp);
+  const otpHashExpiry = new Date(Date.now() + env.OTP_EXPIRES_IN_MINUTES * 60 * 1000);
   const passwordHash = input.password
     ? await bcrypt.hash(input.password, env.BCRYPT_SALT_ROUNDS)
     : undefined;
@@ -59,6 +64,15 @@ export const signup = async (input: SignupInput): Promise<SignupResult> => {
     throw ApiError.internal('Unable to send verification email. Please try again.');
   }
 
+  if (existingUser) {
+    existingUser.fullName = input.fullName;
+    if (passwordHash) existingUser.passwordHash = passwordHash;
+    existingUser.otpHash = otpHash;
+    existingUser.otpHashExpiry = otpHashExpiry;
+    await existingUser.save();
+    return { user: toPublicUser(existingUser) };
+  }
+
   const user = await User.create({
     fullName: input.fullName,
     email: input.email,
@@ -67,7 +81,7 @@ export const signup = async (input: SignupInput): Promise<SignupResult> => {
     role: 'user',
     profileImageUrl: input.profileImageUrl,
     otpHash,
-    otpHashExpiry: new Date(Date.now() + env.OTP_EXPIRES_IN_MINUTES * 60 * 1000),
+    otpHashExpiry,
   });
 
   return { user: toPublicUser(user) };

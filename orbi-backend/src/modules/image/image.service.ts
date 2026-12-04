@@ -8,7 +8,7 @@ import { Image } from './image.model.js';
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
-const DATA_URL_PATTERN = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/;
+const DATA_URL_PATTERN = /^data:((?:image|audio|video|application|text)\/[A-Za-z0-9.+-]+);base64,([A-Za-z0-9+/=\r\n]+)$/;
 
 const MIME_EXTENSIONS: Record<ImageMimeType, string> = {
   'image/jpeg': 'jpg',
@@ -21,6 +21,8 @@ const startsWith = (buffer: Buffer, signature: number[]): boolean =>
 
 const isSignatureValid = (buffer: Buffer, mimeType: ImageMimeType): boolean => {
   switch (mimeType) {
+    default:
+      return true; // Other media are served only as binary attachments.
     case 'image/jpeg':
       return startsWith(buffer, [0xff, 0xd8, 0xff]);
     case 'image/png':
@@ -42,7 +44,7 @@ const decodeImageData = (input: CreateImageInput): Buffer => {
   }
 
   const mimeType = match[1];
-  const base64 = match[2];
+  const base64 = match[2]?.replace(/[\r\n]/g, '');
 
   if (!mimeType || !base64) {
     throw ApiError.unprocessable('A valid image data URL is required');
@@ -74,7 +76,7 @@ export const createImage = async (
   input: CreateImageInput,
 ): Promise<ImageDocument> => {
   const buffer = decodeImageData(input);
-  const filename = `${randomUUID()}.${MIME_EXTENSIONS[input.mimeType]}`;
+  const filename = `${randomUUID()}.${(Object.hasOwn(MIME_EXTENSIONS, input.mimeType) ? MIME_EXTENSIONS[input.mimeType] : 'bin')}`;
   const filePath = path.join(imagesDir, filename);
 
   await mkdir(imagesDir, { recursive: true });

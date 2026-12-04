@@ -122,7 +122,7 @@ const Home = () => {
           <View className="flex-row items-center justify-between">
             <View className="flex-1 pr-3">
               <View className="mb-1.5 flex-row items-center gap-1.5">
-                <View className="h-2 w-2 rounded-full bg-orbi-glow animate-pulse" />
+                <View className="h-2 w-2 rounded-full bg-orbi-glow" />
                 <Text className="text-[11px] font-bold uppercase tracking-wider text-orbi-glow">
                   Auto-Organization Engine
                 </Text>
@@ -149,7 +149,7 @@ const Home = () => {
             <Pressable
               accessibilityLabel="Open saved image gallery"
               accessibilityRole="button"
-              onPress={() => router.push("/user/gallery")}
+              onPress={() => router.push("/gallery")}
             >
               <Text className="text-xs font-semibold text-slate-300">Gallery</Text>
             </Pressable>

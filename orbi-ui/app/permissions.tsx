@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as MediaLibrary from "expo-media-library";
+import { requestRecordingPermissionsAsync } from "expo-audio";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import Toast from "react-native-toast-message";
@@ -35,18 +36,57 @@ const Permissions = () => {
   const requestMediaPermissions = async () => {
     setIsLoading(true);
     try {
-      const cameraPermission = await ImagePicker.requestCameraPermissionsAsync();
-      const photosPermission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      const storagePermission = await MediaLibrary.requestPermissionsAsync();
+      let cameraGranted = Platform.OS === "web";
+      let photosGranted = Platform.OS === "web";
+      let storageGranted = Platform.OS === "web";
+      let microphoneGranted = false;
+
+      if (Platform.OS !== "web") {
+        try {
+          cameraGranted = (await ImagePicker.requestCameraPermissionsAsync()).granted;
+        } catch {
+          cameraGranted = false;
+        }
+        try {
+          photosGranted = (await ImagePicker.requestMediaLibraryPermissionsAsync()).granted;
+        } catch {
+          photosGranted = false;
+        }
+        try {
+          storageGranted = (await MediaLibrary.requestPermissionsAsync()).granted;
+        } catch {
+          storageGranted = false;
+        }
+      }
+
+      try {
+        microphoneGranted = (await requestRecordingPermissionsAsync()).granted;
+      } catch {
+        microphoneGranted = true;
+        Toast.show({
+          type: "info",
+          text1: "Voice recording unavailable",
+          text2: "Notes and files are available. Use a development build with audio support for voice capture.",
+        });
+      }
       const granted =
-        cameraPermission.granted && photosPermission.granted && storagePermission.granted;
+        cameraGranted &&
+        photosGranted &&
+        storageGranted &&
+        microphoneGranted;
 
       setPermissionStatus(granted ? "granted" : "denied");
       if (granted) {
         Toast.show({
           type: "success",
           text1: "Permissions granted",
-          text2: "ORBI can now save the images you choose.",
+          text2: "ORBI can now save the images and voice notes you choose.",
+        });
+      } else {
+        Toast.show({
+          type: "info",
+          text1: "Partial Permissions",
+          text2: "You can still continue and use notes or links anytime.",
         });
       }
     } finally {
@@ -55,14 +95,9 @@ const Permissions = () => {
   };
 
   const handleContinue = async () => {
-    if (permissionStatus !== "granted") {
-      await requestMediaPermissions();
-      return;
-    }
-
     setIsLoading(true);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 600));
+      await new Promise((resolve) => setTimeout(resolve, 300));
       Toast.show({
         type: "success",
         text1: "Vault Ready",
@@ -125,39 +160,35 @@ const Permissions = () => {
                   <Text className="mt-0.5 text-xs text-slate-400">{point.subtitle}</Text>
                 </View>
 
-                <View className="rounded-2xl border border-orbi-primary/40 bg-purple-950/30 p-4">
-                  <Text className="text-sm font-bold text-white">Camera & Photos access</Text>
-                  <Text className="mt-1 text-xs leading-relaxed text-slate-400">
-                    Just like Instagram, your phone will ask for permission. ORBI only uses access when you choose an image to save.
-                  </Text>
-                  <Button
-                    title={
-                      permissionStatus === "granted"
-                        ? "Camera & Photos Allowed ✓"
-                        : "Allow Camera & Photos"
-                    }
-                    variant="secondary"
-                    size="md"
-                    isLoading={isLoading}
-                    onPress={requestMediaPermissions}
-                    className="mt-3"
-                    accessibilityLabel="Allow camera and photos access"
-                  />
-                </View>
               </View>
             ))}
+          </View>
+
+          <View className="rounded-2xl border border-orbi-primary/40 bg-purple-950/30 p-4">
+            <Text className="text-sm font-bold text-white">Capture permissions</Text>
+            <Text className="mt-1 text-xs leading-relaxed text-slate-400">
+              Allow camera and photos for images, microphone for voice notes, and document access when you choose a file. Links and notes use no device permissions.
+            </Text>
+            <Button
+              title={permissionStatus === "granted" ? "Capture Permissions Allowed ✓" : "Allow Capture Permissions"}
+              variant="secondary"
+              size="md"
+              isLoading={isLoading}
+              onPress={requestMediaPermissions}
+              className="mt-3"
+              accessibilityLabel="Allow capture permissions"
+            />
           </View>
         </View>
 
         {/* Continue Button */}
         <View className="pt-4">
           <Button
-            title="Continue →"
+            title={permissionStatus === "granted" ? "Continue →" : "Continue to Vault →"}
             variant="primary"
             size="lg"
             isLoading={isLoading}
             onPress={handleContinue}
-            disabled={permissionStatus !== "granted"}
             className="bg-orbi-primary active:bg-orbi-primaryDark border-orbi-glow shadow-lg shadow-purple-500/30"
             accessibilityLabel="Continue to Second Brain"
           />

@@ -43,7 +43,7 @@ const StarterSlides = () => {
   // While checking persisted session or redirecting, display smooth splash
   if (!hasHydrated || isAuthenticated) {
     return (
-      <SafeAreaView className="flex-1 bg-orbi-bg items-center justify-center">
+      <SafeAreaView key="splash" className="flex-1 bg-orbi-bg items-center justify-center">
         <View className="items-center">
           <View className="h-20 w-20 items-center justify-center rounded-3xl border border-orbi-glow/50 bg-purple-950/70 shadow-2xl shadow-purple-500/50 mb-4">
             <Text className="text-3xl text-orbi-glow">✦</Text>
@@ -71,7 +71,7 @@ const StarterSlides = () => {
   const slide = SLIDES[currentStep];
 
   return (
-    <SafeAreaView className="flex-1 bg-orbi-bg">
+    <SafeAreaView key="slides" className="flex-1 bg-orbi-bg">
       <View className="flex-1 px-6 justify-between pb-8 pt-2">
         {/* Top Bar: Back & Skip */}
         <View className="flex-row items-center justify-between h-12">
@@ -107,7 +107,7 @@ const StarterSlides = () => {
         <View className="items-center justify-center py-4 min-h-[300px]">
           {currentStep === 0 && (
             /* Step 1 Visual: Floating Stack of Captured Content */
-            <View className="relative h-64 w-64 items-center justify-center">
+            <View key="step-0" className="relative h-64 w-64 items-center justify-center">
               {/* Back Card (Notes) */}
               <View className="absolute top-2 left-6 h-28 w-40 rounded-2xl border border-emerald-600/30 bg-emerald-950/60 p-3 shadow-lg -rotate-12">
                 <Text className="text-lg">📝</Text>
@@ -139,7 +139,7 @@ const StarterSlides = () => {
 
           {currentStep === 1 && (
             /* Step 2 Visual: Glowing AI Neural Orb with Radial Nodes */
-            <View className="relative h-64 w-64 items-center justify-center">
+            <View key="step-1" className="relative h-64 w-64 items-center justify-center">
               {/* Satellite Tag Pills */}
               <View className="absolute top-2 left-8 rounded-full border border-emerald-600/40 bg-emerald-950/80 px-3 py-1">
                 <Text className="text-xs font-semibold text-emerald-300">📝 Notes</Text>
@@ -168,7 +168,7 @@ const StarterSlides = () => {
 
           {currentStep === 2 && (
             /* Step 3 Visual: Natural Language Search Mock */
-            <View className="w-full max-w-xs gap-3">
+            <View key="step-2" className="w-full max-w-xs gap-3">
               <View className="rounded-2xl border border-orbi-primary/50 bg-orbi-card p-3.5 flex-row items-center gap-2.5 shadow-lg shadow-purple-950/40">
                 <Text className="text-base text-orbi-primary">✦</Text>
                 <Text className="text-xs font-semibold text-white flex-1">
@@ -229,6 +229,7 @@ const StarterSlides = () => {
             {/* Next / Get Started Button */}
             {currentStep === SLIDES.length - 1 ? (
               <Pressable
+                key="btn-start"
                 accessibilityLabel="Get Started - Create Account"
                 accessibilityRole="button"
                 onPress={handleNext}
@@ -238,6 +239,7 @@ const StarterSlides = () => {
               </Pressable>
             ) : (
               <Pressable
+                key="btn-next"
                 accessibilityLabel="Next slide"
                 accessibilityRole="button"
                 onPress={handleNext}

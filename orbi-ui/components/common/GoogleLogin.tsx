@@ -1,12 +1,5 @@
-// TODO (PRODUCTION - Native App Login):
-// Currently Web-only GIS is implemented.
-// Production flow needed for Mobile App:
-// App Login Click -> Open Browser / Chrome Custom Tab -> Google Account Choose -> Redirect back to App via Deep Link (pointright://auth/callback) -> Get code/token -> Send to backend
-// Later implement using: @react-native-google-signin/google-signin (needs dev build) OR expo-auth-session with Google provider
-// DO NOT delete Web GIS code when adding native, keep both: if Platform.OS === 'web' use GIS, else use native flow.
-
 import { useEffect, useRef, useState } from "react";
-import { Platform, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
 import Toast from "react-native-toast-message";
 import api from "../../config/api";
@@ -67,7 +60,6 @@ const GoogleLogin = ({ redirectPath }: GoogleLoginProps) => {
         refreshToken: string;
       };
 
-      localStorage.setItem("token", data.accessToken);
       login(data.user.fullName, data.user.email);
       setAuthTokens(data.accessToken, data.refreshToken);
 
@@ -89,8 +81,8 @@ const GoogleLogin = ({ redirectPath }: GoogleLoginProps) => {
     if (Platform.OS !== "web") return;
 
     const clientId = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
-    if (!clientId) {
-      setGisError("Google client ID is not configured.");
+    if (!clientId || clientId.startsWith("xxxx")) {
+      setGisError("Google Sign-In needs a real EXPO_PUBLIC_GOOGLE_CLIENT_ID in .env.");
       return;
     }
 
@@ -134,15 +126,49 @@ const GoogleLogin = ({ redirectPath }: GoogleLoginProps) => {
   }, []);
 
   if (Platform.OS !== "web") {
+    const signIn = async () => {
+      const clientId = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
+      if (!clientId || clientId.startsWith("xxxx")) {
+        Toast.show({
+          type: "info",
+          text1: "Google Sign-In Not Configured",
+          text2: "Set EXPO_PUBLIC_GOOGLE_CLIENT_ID in .env and use a development build.",
+        });
+        return;
+      }
+      try {
+        const { GoogleSignin, isSuccessResponse } = await import("@react-native-google-signin/google-signin");
+        GoogleSignin.configure({ webClientId: clientId, iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID });
+        if (Platform.OS === "android") await GoogleSignin.hasPlayServices();
+        const response = await GoogleSignin.signIn();
+        if (isSuccessResponse(response) && response.data.idToken) {
+          await handleCredentialResponse({ credential: response.data.idToken });
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        if (message.includes("RNGoogleSignin") || message.includes("TurboModuleRegistry")) {
+          Toast.show({
+            type: "info",
+            text1: "Development Build Required",
+            text2: "Native Google Sign-In requires a dev build (npx expo run:android).",
+          });
+          return;
+        }
+        clientCatchError(error);
+      }
+    };
     return (
-      <View
-        className="rounded-2xl border border-orbi-border bg-orbi-card px-4 py-3.5"
-        accessibilityLabel="Google login unavailable on mobile"
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Continue with Google"
+        onPress={signIn}
+        disabled={isLoading}
+        className={`rounded-2xl border border-orbi-border bg-orbi-card px-4 py-3.5 active:bg-orbi-cardHover ${isLoading ? "opacity-50" : ""}`}
       >
-        <Text className="text-center text-sm font-semibold text-slate-400">
-          Google login is available on Web version
+        <Text className="text-center text-sm font-semibold text-white">
+          {isLoading ? "Signing in with Google…" : "Continue with Google"}
         </Text>
-      </View>
+      </Pressable>
     );
   }
 

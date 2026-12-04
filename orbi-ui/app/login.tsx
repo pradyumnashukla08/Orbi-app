@@ -8,6 +8,7 @@ import GoogleLogin from "../components/common/GoogleLogin";
 import InputField from "../components/common/InputField";
 import { useUserStore } from "../stores/user/useUserStore";
 import api from "../config/api";
+import clientCatchError from "../config/clientCatchError";
 
 const Login = () => {
   const { userName, login, setAuthTokens } = useUserStore();
@@ -43,12 +44,8 @@ const Login = () => {
       });
       // Replace stack so user cannot back into login screen
       router.replace("/user");
-    } catch (error) {
-      Toast.show({
-        type: "error",
-        text1: "Sign in failed",
-        text2: "Please check your credentials and verify your email.",
-      });
+    } catch (error: unknown) {
+      clientCatchError(error);
     } finally {
       setIsLoading(false);
     }

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 
 type SearchBarProps = {
@@ -21,6 +22,8 @@ const SearchBar = ({
   isReadOnly = false,
   className = "",
 }: SearchBarProps) => {
+  const [isFocused, setIsFocused] = useState(false);
+
   if (isReadOnly && onPress) {
     return (
       <Pressable
@@ -40,7 +43,9 @@ const SearchBar = ({
 
   return (
     <View
-      className={`flex-row items-center justify-between rounded-2xl border border-orbi-border bg-orbi-card px-4 py-2.5 focus:border-orbi-primary ${className}`}
+      className={`flex-row items-center justify-between rounded-2xl border bg-orbi-card px-4 py-2.5 ${
+        isFocused ? "border-orbi-primary" : "border-orbi-border"
+      } ${className}`}
     >
       <View className="flex-1 flex-row items-center gap-2.5">
         <Text className="text-base text-orbi-primary">✦</Text>
@@ -48,6 +53,8 @@ const SearchBar = ({
           value={value}
           onChangeText={onChangeText}
           onSubmitEditing={onSubmit}
+          onFocus={() => setIsFocused(true)}
+          onBlur={() => setIsFocused(false)}
           placeholder={placeholder}
           placeholderTextColor="#64748b"
           returnKeyType="search"

@@ -14,6 +14,16 @@ const getString = (value: unknown): string | undefined =>
 
 const clientCatchError = (error: unknown): void => {
   if (isAxiosError(error)) {
+    if (!error.response) {
+      const target = error.config?.baseURL ?? "backend server";
+      const message =
+        error.code === "ECONNABORTED"
+          ? `Request timed out connecting to ${target}`
+          : `Cannot reach ${target}. Make sure the backend server is running.`;
+      Toast.show({ type: "error", text1: "Connection Error", text2: message });
+      return;
+    }
+
     const data = error.response?.data as ApiErrorBody | undefined;
 
     const errorCode = getString(data?.code) ?? getString(data?.error);

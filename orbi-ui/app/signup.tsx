@@ -1,3 +1,5 @@
+import api from "../config/api";
+import clientCatchError from "../config/clientCatchError";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -9,13 +11,15 @@ import InputField from "../components/common/InputField";
 import { useUserStore } from "../stores/user/useUserStore";
 
 const SignUp = () => {
-  const { userName, login } = useUserStore();
+  const { userName } = useUserStore();
   const [fullName, setFullName] = useState<string>(userName || "");
   const [email, setEmail] = useState<string>("");
   const [password, setPassword] = useState<string>("");
   const [agreedToTerms, setAgreedToTerms] = useState<boolean>(true);
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
+  const [pendingEmail, setPendingEmail] = useState("");
+  const [otp, setOtp] = useState("");
   const handleSignUp = async () => {
     if (!fullName.trim() || !email.trim() || !password.trim()) {
       Toast.show({
@@ -37,16 +41,30 @@ const SignUp = () => {
 
     setIsLoading(true);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      // Store session and authentication flag
-      login(fullName.trim(), email.trim());
-      Toast.show({
-        type: "success",
-        text1: "Account Created",
-        text2: `Welcome to Orbi, ${fullName.trim().split(" ")[0]}!`,
-      });
-      // Route to Permissions & Trust onboarding step (Screen 07)
-      router.push("/permissions");
+      if (pendingEmail) {
+        const trimmedOtp = otp.trim();
+        if (!/^\d{6}$/.test(trimmedOtp)) {
+          Toast.show({
+            type: "error",
+            text1: "Invalid Code",
+            text2: "Please enter the 6-digit verification code.",
+          });
+          return;
+        }
+        await api.post("/auth/verify-otp", { email: pendingEmail, otp: trimmedOtp });
+        Toast.show({ type: "success", text1: "Email verified. Sign in to continue." });
+        router.replace("/login");
+      } else {
+        await api.post("/auth/signup", { fullName: fullName.trim(), email: email.trim(), password });
+        setPendingEmail(email.trim());
+        Toast.show({
+          type: "info",
+          text1: "Verification Code Sent",
+          text2: `Enter the 6-digit code sent to ${email.trim()}.`,
+        });
+      }
+    } catch (error) {
+      clientCatchError(error);
     } finally {
       setIsLoading(false);
     }
@@ -93,63 +111,114 @@ const SignUp = () => {
           <View className="h-px flex-1 bg-orbi-border" />
         </View>
 
-        {/* Registration Form */}
-        <View className="gap-3.5 mb-5">
-          <InputField
-            label="Full name"
-            placeholder="Enter your full name"
-            value={fullName}
-            onChangeText={setFullName}
-            autoCapitalize="words"
-          />
-
-          <InputField
-            label="Email address"
-            placeholder="you@example.com"
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-          />
-
-          <InputField
-            label="Password"
-            placeholder="Create a secure password"
-            value={password}
-            onChangeText={setPassword}
-            isPassword={true}
-          />
-        </View>
-
-        {/* Terms Agreement Checkbox */}
-        <Pressable
-          accessibilityLabel="Agree to Terms of Service and Privacy Policy"
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: agreedToTerms }}
-          onPress={() => setAgreedToTerms(!agreedToTerms)}
-          className="mb-6 flex-row items-start gap-3"
-        >
-          <View
-            className={`mt-0.5 h-5 w-5 items-center justify-center rounded-md border ${
-              agreedToTerms ? "border-orbi-primary bg-orbi-primary" : "border-slate-600 bg-orbi-card"
-            }`}
-          >
-            {agreedToTerms && <Text className="text-xs font-bold text-white">✓</Text>}
+        {pendingEmail ? (
+          <View key="otp-form" className="mb-5 gap-3">
+            <InputField
+              label={"Verification code sent to " + pendingEmail}
+              placeholder="6-digit code"
+              value={otp}
+              onChangeText={setOtp}
+              keyboardType="number-pad"
+            />
+            <View className="flex-row items-center justify-between">
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setPendingEmail("");
+                  setOtp("");
+                }}
+                className="py-1"
+              >
+                <Text className="text-xs font-semibold text-orbi-glow">← Change email</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={isLoading}
+                onPress={async () => {
+                  setIsLoading(true);
+                  try {
+                    await api.post("/auth/signup", {
+                      fullName: fullName.trim(),
+                      email: pendingEmail,
+                      password,
+                    });
+                    Toast.show({
+                      type: "info",
+                      text1: "Code Resent",
+                      text2: `Check inbox and spam folder for ${pendingEmail}.`,
+                    });
+                  } catch (error) {
+                    clientCatchError(error);
+                  } finally {
+                    setIsLoading(false);
+                  }
+                }}
+                className="py-1"
+              >
+                <Text className="text-xs font-semibold text-slate-300">Resend code</Text>
+              </Pressable>
+            </View>
           </View>
-          <Text className="flex-1 text-xs leading-relaxed text-slate-300">
-            I agree to the <Text className="font-semibold text-orbi-glow">Terms of Service</Text> and{" "}
-            <Text className="font-semibold text-orbi-glow">Privacy Policy</Text>
-          </Text>
-        </Pressable>
+        ) : (
+          <View key="signup-form">
+            <View className="gap-3.5 mb-5">
+              <InputField
+                label="Full name"
+                placeholder="Enter your full name"
+                value={fullName}
+                onChangeText={setFullName}
+                autoCapitalize="words"
+              />
 
-        {/* Create Account CTA Button */}
+              <InputField
+                label="Email address"
+                placeholder="you@example.com"
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+              />
+
+              <InputField
+                label="Password"
+                placeholder="Create a secure password"
+                value={password}
+                onChangeText={setPassword}
+                isPassword={true}
+              />
+            </View>
+
+            {/* Terms Agreement Checkbox */}
+            <Pressable
+              accessibilityLabel="Agree to Terms of Service and Privacy Policy"
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: agreedToTerms }}
+              onPress={() => setAgreedToTerms(!agreedToTerms)}
+              className="mb-6 flex-row items-start gap-3"
+            >
+              <View
+                className={`mt-0.5 h-5 w-5 items-center justify-center rounded-md border ${
+                  agreedToTerms ? "border-orbi-primary bg-orbi-primary" : "border-slate-600 bg-orbi-card"
+                }`}
+              >
+                {agreedToTerms && <Text className="text-xs font-bold text-white">✓</Text>}
+              </View>
+              <Text className="flex-1 text-xs leading-relaxed text-slate-300">
+                I agree to the <Text className="font-semibold text-orbi-glow">Terms of Service</Text> and{" "}
+                <Text className="font-semibold text-orbi-glow">Privacy Policy</Text>
+              </Text>
+            </Pressable>
+          </View>
+        )}
+
         <Button
-          title="Create Account →"
+          key="signup-submit-btn"
+          title={pendingEmail ? "Verify email" : "Create Account"}
           variant="primary"
           size="lg"
           isLoading={isLoading}
           onPress={handleSignUp}
           className="bg-orbi-primary active:bg-orbi-primaryDark border-orbi-glow shadow-lg shadow-purple-500/30"
-          accessibilityLabel="Create Account button"
+          accessibilityLabel={pendingEmail ? "Verify email" : "Create Account button"}
         />
 
         {/* Footer Link */}

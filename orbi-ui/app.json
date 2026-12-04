@@ -32,6 +32,13 @@
         }
       ],
       [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow ORBI to record voice notes you explicitly choose to save."
+        }
+      ],
+      "expo-document-picker",
+      [
         "expo-media-library",
         {
           "photosPermission": "Allow ORBI to access photos you choose to save.",

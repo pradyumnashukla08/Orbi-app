@@ -2,7 +2,7 @@ export type SavedImage = {
   id: string;
   title: string;
   collection: string;
-  mimeType: "image/jpeg" | "image/png" | "image/webp";
+  mimeType: string;
   url: string;
   size: number;
   createdAt: string;

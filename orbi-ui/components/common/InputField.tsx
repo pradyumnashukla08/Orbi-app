@@ -43,11 +43,11 @@ const InputField = ({
       </View>
 
       <View
-        className={`flex-row items-center rounded-2xl border bg-orbi-card px-4 py-3 transition-colors ${
+        className={`flex-row items-center rounded-2xl border bg-orbi-card px-4 py-3 ${
           error
             ? "border-rose-500"
             : isFocused
-            ? "border-orbi-primary shadow-sm shadow-purple-500/20"
+            ? "border-orbi-primary"
             : "border-orbi-border"
         }`}
       >

@@ -26,6 +26,9 @@ const envSchema = z
     RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
     AUTH_RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().positive().default(15),
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+    SMTP_HOST: z.preprocess(emptyToUndefined, z.string().trim().optional()),
+    SMTP_PORT: z.coerce.number().int().positive().default(587),
+    SMTP_SECURE: z.enum(['true', 'false']).default('false'),
     SMTP_USER: optionalEmail,
     SMTP_PASS: z.preprocess(
       emptyToUndefined,

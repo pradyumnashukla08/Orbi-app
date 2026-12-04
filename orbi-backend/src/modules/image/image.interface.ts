@@ -1,12 +1,13 @@
 import type { HydratedDocument } from 'mongoose';
 
-export type ImageMimeType = 'image/jpeg' | 'image/png' | 'image/webp';
+export type ImageMimeType = string;
 
 export interface IImage {
   userId: string;
   title: string;
   collection: string;
   mimeType: ImageMimeType;
+  dataUrl?: string;
   filename: string;
   urlPath: string;
   size: number;
