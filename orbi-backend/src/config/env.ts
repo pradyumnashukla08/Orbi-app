@@ -40,6 +40,17 @@ const envSchema = z
     MAIL_FROM: optionalEmail,
     MAIL_FROM_NAME: z.preprocess(emptyToUndefined, z.string().trim().default('ORBI')),
     GOOGLE_CLIENT_ID: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(50 * 1024 * 1024),
+    AI_PROVIDER: z.enum(['gemini', 'local']).default('gemini'),
+    GOOGLE_GENAI_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
+    GEMINI_EXTRACT_MODEL: z.string().trim().default('gemini-2.5-flash'),
+    GEMINI_EMBEDDING_MODEL: z.string().trim().default('gemini-embedding-2'),
+    GEMINI_EMBEDDING_DIM: z.coerce.number().int().positive().default(1536),
+    ATLAS_VECTOR_INDEX: z.string().trim().default('file_vector_index'),
+    VECTOR_SEARCH_ENABLED: z.enum(['true', 'false']).default('true'),
+    PROCESSING_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
+    PROCESSING_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
+    PROCESSING_BATCH_SIZE: z.coerce.number().int().positive().max(50).default(5),
   })
   .superRefine((value, ctx) => {
     if (Boolean(value.SMTP_USER) !== Boolean(value.SMTP_PASS)) {

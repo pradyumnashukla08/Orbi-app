@@ -6,12 +6,12 @@ import Toast from "react-native-toast-message";
 import CollectionCard from "../../components/user/CollectionCard";
 import RecentItemCard from "../../components/user/RecentItemCard";
 import CreateCollectionModal from "../../components/user/CreateCollectionModal";
-import ImagePreviewModal from "../../components/user/ImagePreviewModal";
+import FilePreviewModal from "../../components/user/FilePreviewModal";
 import MemoryDetailModal from "../../components/user/MemoryDetailModal";
 import api from "../../config/api";
 import { useUserStore } from "../../stores/user/useUserStore";
 import type { BrainItem, CaptureType, Collection } from "../../stores/user/useUserStore";
-import type { SavedImage, SavedImagesResponse } from "../../types/image";
+import type { SavedFile, SavedFilesResponse } from "../../types/file";
 
 const toCaptureType = (mimeType: string): CaptureType => {
   const lower = mimeType.toLowerCase();
@@ -29,16 +29,16 @@ const formatSize = (bytes: number): string => {
 
 type UnifiedCollectionEntry =
   | { kind: "local"; item: BrainItem }
-  | { kind: "remote"; upload: SavedImage; cardItem: BrainItem };
+  | { kind: "remote"; upload: SavedFile; cardItem: BrainItem };
 
 const Collections = () => {
   const { collections, items, accessToken } = useUserStore();
-  const [remoteUploads, setRemoteUploads] = useState<SavedImage[]>([]);
+  const [remoteUploads, setRemoteUploads] = useState<SavedFile[]>([]);
   const [selectedCollection, setSelectedCollection] = useState<string>("all");
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [selectedItem, setSelectedItem] = useState<BrainItem | null>(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
-  const [selectedUpload, setSelectedUpload] = useState<SavedImage | null>(null);
+  const [selectedUpload, setSelectedUpload] = useState<SavedFile | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -49,12 +49,12 @@ const Collections = () => {
 
       let active = true;
       api
-        .get<SavedImagesResponse>("/images", {
+        .get<SavedFilesResponse>("/files", {
           headers: { Authorization: `Bearer ${accessToken}` },
         })
         .then((response) => {
           if (active) {
-            setRemoteUploads(response.data.data.images);
+            setRemoteUploads(response.data.data.files);
           }
         })
         .catch(() => {
@@ -158,7 +158,7 @@ const Collections = () => {
 
           <View className="flex-row items-center gap-2">
             <Pressable
-              accessibilityLabel="Open saved image gallery"
+              accessibilityLabel="Open saved file vault"
               accessibilityRole="button"
               onPress={() => router.push("/gallery")}
               className="h-9 w-9 items-center justify-center rounded-xl border border-orbi-border bg-orbi-card active:border-orbi-primary/40"
@@ -309,10 +309,10 @@ const Collections = () => {
         onClose={() => setDetailModalVisible(false)}
       />
 
-      {/* Saved File / Image Preview Modal */}
-      <ImagePreviewModal
+      {/* Saved File Preview Modal */}
+      <FilePreviewModal
         visible={selectedUpload !== null}
-        image={selectedUpload}
+        file={selectedUpload}
         onClose={() => setSelectedUpload(null)}
       />
     </SafeAreaView>

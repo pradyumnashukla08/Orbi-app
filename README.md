@@ -16,7 +16,7 @@ Orbi-app/
 │   │   ├── modules/
 │   │   │   ├── auth/      # Signup, OTP verification, login, Google SSO, token rotation
 │   │   │   ├── health/    # GET /api/v1/health
-│   │   │   ├── image/     # Media & file upload, listing, signed content tickets
+│   │   │   ├── file/      # Media & file upload, listing, signed content tickets
 │   │   │   └── user/      # User schema & public DTO mapper
 │   │   └── utils/         # JWT helpers, deterministic hash, mailer, ApiError/ApiResponse
 │   └── .env.example
@@ -132,9 +132,9 @@ npx expo export --platform web
 - **Reliable API host detection & timeouts** ([orbi-ui/config/api.ts](orbi-ui/config/api.ts), [orbi-ui/config/clientCatchError.ts](orbi-ui/config/clientCatchError.ts)): Resolved Metro host from `Constants.expoConfig.hostUri`, `expoGoConfig.debuggerHost`, and `NativeModules.SourceCode.scriptURL` with Android emulator `10.0.2.2` fallback, added a default `12s` request timeout (`60s` for file uploads), and replaced generic `"Server error"` network failures with clear connection/timeout messages showing the target URL.
 
 ### 4. Capture, File Upload, Saved Vault (Gallery) & Collections
-- **File & media reading + upload fixes** ([orbi-ui/app/user/capture.tsx](orbi-ui/app/user/capture.tsx), [orbi-backend/src/modules/image/image.service.ts](orbi-backend/src/modules/image/image.service.ts)):
+  - **File & media reading + upload fixes** ([orbi-ui/app/user/capture.tsx](orbi-ui/app/user/capture.tsx), [orbi-backend/src/modules/file/file.service.ts](orbi-backend/src/modules/file/file.service.ts)):
   - Added multi-layer native file reading (`new File(uri).base64()` → `expo-file-system/legacy` `readAsStringAsync` → `fetch(uri)`), MIME sanitization, 8 MB size guard, auto-filled titles, one-tap capture/upload, and whitespace stripping in backend base64 decoding.
-- **Saved Vault visibility & Gallery routing fix** ([orbi-ui/app/gallery.tsx](orbi-ui/app/gallery.tsx), [orbi-ui/app/user/_layout.tsx](orbi-ui/app/user/_layout.tsx), [orbi-ui/components/user/ImagePreviewModal.tsx](orbi-ui/components/user/ImagePreviewModal.tsx), [orbi-backend/src/modules/image/image.service.ts](orbi-backend/src/modules/image/image.service.ts), [orbi-backend/src/modules/image/image.controller.ts](orbi-backend/src/modules/image/image.controller.ts)):
+  - **Saved Vault visibility & Gallery routing fix** ([orbi-ui/app/gallery.tsx](orbi-ui/app/gallery.tsx), [orbi-ui/app/user/_layout.tsx](orbi-ui/app/user/_layout.tsx), [orbi-ui/components/user/FilePreviewModal.tsx](orbi-ui/components/user/FilePreviewModal.tsx), [orbi-backend/src/modules/file/file.service.ts](orbi-backend/src/modules/file/file.service.ts), [orbi-backend/src/modules/file/file.controller.ts](orbi-backend/src/modules/file/file.controller.ts)):
   - Moved Gallery out of `<Tabs>` (`href: null` in Expo Router v58 redirects hidden tabs back to Home) into a root `<Stack>` route at `/gallery`.
   - Updated `listImages` to return all saved uploads (images, PDFs, documents, voice notes) and added safe attachment filenames with proper extensions on downloads.
   - Added `All`, `Images`, `Files`, and `Voice` filters in Saved Vault plus file cards and **Open / Download File** support in `ImagePreviewModal`.
@@ -142,3 +142,7 @@ npx expo export --platform web
   - Updated `addItem`, `editItem`, and `deleteItem` to maintain collection counts.
   - Synced `GET /api/v1/images` on Collections focus, computed live deduplicated counts per collection, and enabled opening uploaded files/images directly from Collections via `ImagePreviewModal`.
 
+
+### 5. Images ? Files Naming
+- Renamed the media module and client types from \image\ to \ile\ so it reflects that images, PDFs, documents, and voice notes are all supported: \orbi-backend/src/modules/file/*\, \orbi-ui/types/file.ts\, and \orbi-ui/components/user/FilePreviewModal.tsx\.
+- New canonical API route is \/api/v1/files\ (\POST /\, \GET /\, \GET /:id/content\). The legacy \/api/v1/images\ route still works as an alias, and the Mongoose model keeps the existing \images\ collection name so previously stored uploads remain available.
