@@ -1,7 +1,6 @@
 import { Tabs, router } from "expo-router";
 import { useEffect, useRef } from "react";
 import { Platform, Text, View } from "react-native";
-import { File } from "expo-file-system";
 import {
   AssetField,
   MediaSubtype,
@@ -12,8 +11,9 @@ import {
 } from "expo-media-library";
 import * as ScreenCapture from "expo-screen-capture";
 import Toast from "react-native-toast-message";
-import api from "../../config/api";
 import clientCatchError from "../../config/clientCatchError";
+import { queueMediaCapture } from "../../sync/queue";
+import { syncOutbox } from "../../sync/upload";
 import { useUserStore } from "../../stores/user/useUserStore";
 
 type ImageMimeType = "image/jpeg" | "image/png" | "image/webp";
@@ -31,9 +31,12 @@ const UserLayout = () => {
   const lastAssetIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (hasHydrated && !isAuthenticated) {
+    if (!hasHydrated) return;
+    if (!isAuthenticated) {
       router.replace("/");
+      return;
     }
+    void syncOutbox();
   }, [hasHydrated, isAuthenticated]);
 
   useEffect(() => {
@@ -90,12 +93,8 @@ const UserLayout = () => {
 
         if (lastAssetIdRef.current === detected.id) return;
 
-        const token = useUserStore.getState().accessToken;
-        if (!token) return;
-
-        const base64 = await new File(detected.uri).base64();
         const mimeType = getImageMimeType(detected.filename);
-        const { addItem, collections } = useUserStore.getState();
+        const { collections } = useUserStore.getState();
         const collection =
           collections.find((item) => item.name.toLowerCase() === "screenshots")?.name ??
           "Screenshots";
@@ -104,30 +103,23 @@ const UserLayout = () => {
           minute: "2-digit",
         })}`;
 
-        await api.post(
-          "/images",
-          {
-            title,
-            collection,
-            mimeType,
-            dataUrl: `data:${mimeType};base64,${base64}`,
-          },
-          { headers: { Authorization: `Bearer ${token}` } },
-        );
-
-        lastAssetIdRef.current = detected.id;
-        addItem({
+        await queueMediaCapture({
           title,
-          type: "image",
-          snippet: `Auto-saved screenshot to ${collection}`,
           collection,
+          type: "image",
+          mimeType,
+          sourceUri: detected.uri,
+          fileName: detected.filename,
+          snippet: `Auto-saved screenshot to ${collection}`,
           tags: ["screenshot", "auto-capture"],
         });
+
+        lastAssetIdRef.current = detected.id;
 
         Toast.show({
           type: "success",
           text1: "Screenshot saved",
-          text2: `Stored securely in ${collection}.`,
+          text2: `Stored locally and uploading to ${collection}.`,
         });
       } catch (error: unknown) {
         clientCatchError(error);

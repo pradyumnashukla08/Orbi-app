@@ -4,6 +4,26 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export type CaptureType = "note" | "link" | "image" | "voice" | "file";
 
+export type UploadStatus = "pending" | "uploading" | "uploaded" | "failed";
+
+export type PendingUpload = {
+  localId: string;
+  clientId: string;
+  itemId: string;
+  title: string;
+  collection: string;
+  type: CaptureType;
+  mimeType: string;
+  localUri: string;
+  fileName?: string;
+  size: number;
+  status: UploadStatus;
+  remoteId?: string;
+  attempts: number;
+  lastError?: string;
+  createdAt: string;
+};
+
 export type BrainItem = {
   id: string;
   title: string;
@@ -13,6 +33,7 @@ export type BrainItem = {
   collection: string;
   tags: string[];
   remoteId?: string;
+  uploadStatus?: UploadStatus;
 };
 
 export type Collection = {
@@ -31,6 +52,7 @@ export type UserState = {
   plan: string;
   items: BrainItem[];
   collections: Collection[];
+  outbox: PendingUpload[];
   recentSearches: string[];
   searchQuery: string;
   activeFilter: "all" | CaptureType;
@@ -47,7 +69,10 @@ export type UserState = {
   setAuthTokens: (accessToken: string, refreshToken: string) => void;
   setSearchQuery: (query: string) => void;
   setActiveFilter: (filter: "all" | CaptureType) => void;
-  addItem: (item: Omit<BrainItem, "id" | "timestamp">) => void;
+  addItem: (item: Omit<BrainItem, "id" | "timestamp">) => string;
+  enqueueUpload: (upload: PendingUpload) => void;
+  updateUpload: (localId: string, patch: Partial<PendingUpload>) => void;
+  removeUpload: (localId: string) => void;
   removeRecentSearch: (search: string) => void;
   clearRecentSearches: () => void;
   setUserProfile: (name: string, email: string) => void;
@@ -126,6 +151,7 @@ export const useUserStore = create<UserState>()(
       plan: "Free Plan",
       items: INITIAL_ITEMS,
       collections: INITIAL_COLLECTIONS,
+      outbox: [],
       recentSearches: [
         "startup ideas",
         "design inspiration",
@@ -159,6 +185,7 @@ export const useUserStore = create<UserState>()(
             plan: state.plan, aiProcessedCount: state.aiProcessedCount
           } } : state.accounts,
           ...emptyAccount,
+          outbox: [],
           searchQuery: "",
           activeFilter: "all",
           isAuthenticated: false,
@@ -175,12 +202,13 @@ export const useUserStore = create<UserState>()(
       setActiveFilter: (filter) => set({ activeFilter: filter }),
       setUserProfile: (name, email) => set({ userName: name, userEmail: email }),
 
-      addItem: (newItem) =>
+      addItem: (newItem) => {
+        const id = `item-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
         set((state) => ({
           items: [
             {
               ...newItem,
-              id: `item-${Date.now()}`,
+              id,
               timestamp: "Just now",
             },
             ...state.items,
@@ -191,6 +219,43 @@ export const useUserStore = create<UserState>()(
               : col
           ),
           aiProcessedCount: state.aiProcessedCount + 1,
+        }));
+        return id;
+      },
+
+      enqueueUpload: (upload) =>
+        set((state) => ({
+          outbox: [
+            upload,
+            ...state.outbox.filter((entry) => entry.localId !== upload.localId),
+          ],
+        })),
+
+      updateUpload: (localId, patch) =>
+        set((state) => {
+          const outbox = state.outbox.map((entry) =>
+            entry.localId === localId ? { ...entry, ...patch } : entry
+          );
+          const updated = outbox.find((entry) => entry.localId === localId);
+          const items =
+            updated && (patch.status !== undefined || patch.remoteId !== undefined)
+              ? state.items.map((item) =>
+                  item.id === updated.itemId
+                    ? {
+                        ...item,
+                        uploadStatus: updated.status,
+                        remoteId: updated.remoteId ?? item.remoteId,
+                      }
+                    : item
+                )
+              : state.items;
+
+          return { outbox, items };
+        }),
+
+      removeUpload: (localId) =>
+        set((state) => ({
+          outbox: state.outbox.filter((entry) => entry.localId !== localId),
         })),
 
       removeRecentSearch: (searchToRemove) =>
@@ -260,6 +325,7 @@ export const useUserStore = create<UserState>()(
         userEmail: state.userEmail,
         items: state.items,
         collections: state.collections,
+        outbox: state.outbox,
         recentSearches: state.recentSearches,
         accountEmail: state.accountEmail,
         accounts: state.accounts,

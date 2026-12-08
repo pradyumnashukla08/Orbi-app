@@ -1,11 +1,11 @@
 import { Image, Linking, Modal, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Button from "../common/Button";
-import type { SavedImage } from "../../types/image";
+import type { SavedFile } from "../../types/file";
 
-type ImagePreviewModalProps = {
+type FilePreviewModalProps = {
   visible: boolean;
-  image: SavedImage | null;
+  file: SavedFile | null;
   onClose: () => void;
 };
 
@@ -30,11 +30,11 @@ const formatSize = (bytes: number): string => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-const ImagePreviewModal = ({ visible, image, onClose }: ImagePreviewModalProps) => {
-  if (!image) return null;
+const FilePreviewModal = ({ visible, file, onClose }: FilePreviewModalProps) => {
+  if (!file) return null;
 
-  const isImage = isPreviewableImage(image.mimeType);
-  const fileMeta = getFileLabel(image.mimeType);
+  const isImage = isPreviewableImage(file.mimeType);
+  const fileMeta = getFileLabel(file.mimeType);
 
   return (
     <Modal
@@ -48,11 +48,11 @@ const ImagePreviewModal = ({ visible, image, onClose }: ImagePreviewModalProps) 
         <View className="flex-row items-center justify-between px-5 py-3">
           <View className="flex-1 pr-3">
             <Text numberOfLines={1} className="text-base font-bold text-white">
-              {image.title}
+              {file.title}
             </Text>
             <Text className="mt-0.5 text-xs text-slate-400">
-              {image.collection} • {formatSize(image.size)} •{" "}
-              {new Date(image.createdAt).toLocaleDateString()}
+              {file.collection} • {formatSize(file.size)} •{" "}
+              {new Date(file.createdAt).toLocaleDateString()}
             </Text>
           </View>
 
@@ -70,9 +70,9 @@ const ImagePreviewModal = ({ visible, image, onClose }: ImagePreviewModalProps) 
           {isImage ? (
             <Image
               key="image-preview"
-              source={{ uri: image.url }}
+              source={{ uri: file.url }}
               resizeMode="contain"
-              accessibilityLabel={image.title}
+              accessibilityLabel={file.title}
               className="h-full w-full"
             />
           ) : (
@@ -84,10 +84,10 @@ const ImagePreviewModal = ({ visible, image, onClose }: ImagePreviewModalProps) 
                 <Text className="text-4xl">{fileMeta.icon}</Text>
               </View>
               <Text className="text-center text-base font-bold text-white">
-                {image.title}
+                {file.title}
               </Text>
               <Text className="mt-1.5 text-xs font-semibold text-orbi-glow">
-                {fileMeta.badge} • {formatSize(image.size)}
+                {fileMeta.badge} • {formatSize(file.size)}
               </Text>
               <Text className="mt-2 text-center text-xs text-slate-400">
                 Tap below to open or download this file in your device browser.
@@ -97,7 +97,7 @@ const ImagePreviewModal = ({ visible, image, onClose }: ImagePreviewModalProps) 
                 variant="primary"
                 size="md"
                 onPress={() => {
-                  void Linking.openURL(image.url);
+                  void Linking.openURL(file.url);
                 }}
                 className="mt-5 w-full bg-orbi-primary active:bg-orbi-primaryDark border-orbi-glow"
               />
@@ -109,4 +109,4 @@ const ImagePreviewModal = ({ visible, image, onClose }: ImagePreviewModalProps) 
   );
 };
 
-export default ImagePreviewModal;
+export default FilePreviewModal;

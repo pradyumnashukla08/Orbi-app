@@ -2,8 +2,6 @@ import { useState } from "react";
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
-import { File } from "expo-file-system";
-import { readAsStringAsync } from "expo-file-system/legacy";
 import { useAudioRecorder, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync } from "expo-audio";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
@@ -11,50 +9,19 @@ import Toast from "react-native-toast-message";
 import Button from "../../components/common/Button";
 import { useUserStore } from "../../stores/user/useUserStore";
 import type { CaptureType } from "../../stores/user/useUserStore";
-import api from "../../config/api";
 import clientCatchError from "../../config/clientCatchError";
+import { queueMediaCapture } from "../../sync/queue";
 
-const detectImageMimeType = (base64: string, fallback?: string | null): string => {
-  if (base64.startsWith("/9j/")) return "image/jpeg";
-  if (base64.startsWith("iVBORw0KGgo")) return "image/png";
-  if (base64.startsWith("UklGR")) return "image/webp";
-  return fallback || "image/jpeg";
-};
-
-const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
-
-const readUriAsBase64 = async (uri: string): Promise<string> => {
-  if (Platform.OS !== "web") {
-    try {
-      return await new File(uri).base64();
-    } catch {
-      try {
-        return await readAsStringAsync(uri, { encoding: "base64" });
-      } catch {
-        // Fall back to fetch + FileReader for content:// URIs if needed.
-      }
-    }
-  }
-  const blob = await (await fetch(uri)).blob();
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(reader.error);
-    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-    reader.readAsDataURL(blob);
-  });
-};
-
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
 type PendingAsset = {
   title: string;
   collection: string;
   mimeType: string;
-  dataUrl: string;
+  uri: string;
   fileName?: string;
+  size?: number;
 };
-
-
-
 
 const CAPTURE_MODES: { type: CaptureType; label: string; icon: string; color: string }[] = [
   { type: "image", label: "Screenshot", icon: "📸", color: "#818cf8" },
@@ -65,7 +32,7 @@ const CAPTURE_MODES: { type: CaptureType; label: string; icon: string; color: st
 ];
 
 const Capture = () => {
-  const { addItem, collections, accessToken } = useUserStore();
+  const { addItem, collections } = useUserStore();
   const [asset, setAsset] = useState<PendingAsset | null>(null);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recording, setRecording] = useState(false);
@@ -85,19 +52,17 @@ const Capture = () => {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
       quality: 0.8,
-      base64: true,
     });
     const picked = result.canceled ? undefined : result.assets[0];
-    if (!picked?.base64) return null;
+    if (!picked?.uri) return null;
 
-    const cleanBase64 = picked.base64.replace(/[\r\n\s]/g, "");
-    const mimeType = detectImageMimeType(cleanBase64, picked.mimeType);
     const nextAsset: PendingAsset = {
       title: title.trim() || "Captured image",
       collection: selectedCollection,
-      mimeType,
-      dataUrl: `data:${mimeType};base64,${cleanBase64}`,
+      mimeType: picked.mimeType || "image/jpeg",
+      uri: picked.uri,
       fileName: picked.fileName ?? undefined,
+      size: picked.fileSize,
     };
     setAsset(nextAsset);
     return nextAsset;
@@ -113,19 +78,17 @@ const Capture = () => {
     const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ["images"],
       quality: 0.8,
-      base64: true,
     });
     const picked = result.canceled ? undefined : result.assets[0];
-    if (!picked?.base64) return null;
+    if (!picked?.uri) return null;
 
-    const cleanBase64 = picked.base64.replace(/[\r\n\s]/g, "");
-    const mimeType = detectImageMimeType(cleanBase64, picked.mimeType);
     const nextAsset: PendingAsset = {
       title: title.trim() || "Captured image",
       collection: selectedCollection,
-      mimeType,
-      dataUrl: `data:${mimeType};base64,${cleanBase64}`,
+      mimeType: picked.mimeType || "image/jpeg",
+      uri: picked.uri,
       fileName: picked.fileName ?? undefined,
+      size: picked.fileSize,
     };
     setAsset(nextAsset);
     return nextAsset;
@@ -136,7 +99,6 @@ const Capture = () => {
       type: "*/*",
       copyToCacheDirectory: true,
       multiple: false,
-      base64: true,
     });
     if (result.canceled) return null;
 
@@ -145,51 +107,40 @@ const Capture = () => {
       Toast.show({
         type: "error",
         text1: "File too large",
-        text2: "Maximum supported file size is 8 MB.",
+        text2: "Maximum supported file size is 50 MB.",
       });
       return null;
     }
 
-    try {
-      const rawBase64 = selected.base64?.split(",").pop() ?? await readUriAsBase64(selected.uri);
-      const base64 = rawBase64.replace(/[\r\n\s]/g, "");
-      if (!base64) {
-        Toast.show({
-          type: "error",
-          text1: "File is empty",
-          text2: "Please choose a non-empty file.",
-        });
-        return null;
-      }
-
-      const rawMime = (selected.mimeType || "application/octet-stream").split(";")[0].trim().toLowerCase();
-      const mimeType = /^(?:image|audio|video|application|text)\/[a-z0-9.+-]+$/.test(rawMime)
-        ? rawMime
-        : "application/octet-stream";
-
-      const resolvedTitle = title.trim() || selected.name || "Uploaded file";
-      if (!title.trim() && selected.name) {
-        setTitle(selected.name);
-      }
-
-      const nextAsset: PendingAsset = {
-        title: resolvedTitle,
-        collection: selectedCollection,
-        mimeType,
-        dataUrl: `data:${mimeType};base64,${base64}`,
-        fileName: selected.name,
-      };
-      setAsset(nextAsset);
-      return nextAsset;
-    } catch (error: unknown) {
-      const detail = error instanceof Error ? error.message : "Please choose the file again.";
+    if (!selected.uri) {
       Toast.show({
         type: "error",
         text1: "File could not be read",
-        text2: detail,
+        text2: "Please choose the file again.",
       });
       return null;
     }
+
+    const rawMime = (selected.mimeType || "application/octet-stream").split(";")[0].trim().toLowerCase();
+    const mimeType = /^(?:image|audio|video|application|text)\/[a-z0-9.+-]+$/.test(rawMime)
+      ? rawMime
+      : "application/octet-stream";
+
+    const resolvedTitle = title.trim() || selected.name || "Uploaded file";
+    if (!title.trim() && selected.name) {
+      setTitle(selected.name);
+    }
+
+    const nextAsset: PendingAsset = {
+      title: resolvedTitle,
+      collection: selectedCollection,
+      mimeType,
+      uri: selected.uri,
+      fileName: selected.name,
+      size: selected.size,
+    };
+    setAsset(nextAsset);
+    return nextAsset;
   };
 
   const startRecording = async () => {
@@ -222,28 +173,15 @@ const Capture = () => {
       setRecording(false);
       if (!uri) return;
 
-      let mimeType = "audio/mp4";
-      let base64: string;
-      if (Platform.OS === "web") {
-        const blob = await (await fetch(uri)).blob();
-        mimeType = blob.type.split(";")[0] || "audio/webm";
-        base64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onerror = () => reject(reader.error);
-          reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-          reader.readAsDataURL(blob);
-        });
-      } else {
-        base64 = await new File(uri).base64();
-      }
-      base64 = base64.replace(/[\r\n\s]/g, "");
+      const mimeType = Platform.OS === "web" ? "audio/webm" : "audio/mp4";
+      const extension = Platform.OS === "web" ? "webm" : "m4a";
       setAsset({
         title: title.trim() || "Voice note",
         collection: selectedCollection,
         mimeType,
-        dataUrl: `data:${mimeType};base64,${base64}`,
+        uri,
+        fileName: `voice-${Date.now()}.${extension}`,
       });
-
     } catch {
       setRecording(false);
       Toast.show({
@@ -298,37 +236,41 @@ const Capture = () => {
         return;
       }
 
-      let remoteId: string | undefined;
       if (activeAsset) {
-        const pending: PendingAsset = { ...activeAsset, title: effectiveTitle, collection: selectedCollection };
-        if (!accessToken) throw new Error("Please sign in to upload media.");
-        const uploadResponse = await api.post<{ data?: { id?: string } }>("/images", pending, {
-          timeout: 60000,
-          headers: { Authorization: `Bearer ${accessToken}` },
+        await queueMediaCapture({
+          title: effectiveTitle,
+          collection: selectedCollection,
+          type: selectedType,
+          mimeType: activeAsset.mimeType,
+          sourceUri: activeAsset.uri,
+          fileName: activeAsset.fileName,
+          size: activeAsset.size,
+          snippet: snippet.trim() || undefined,
+          tags: ["smart-capture", selectedType],
         });
-        remoteId = uploadResponse.data?.data?.id;
+
+        Toast.show({
+          type: "success",
+          text1: "Saved locally",
+          text2: `Uploading to ${selectedCollection} in the background.`,
+        });
+      } else {
+        addItem({
+          title: effectiveTitle,
+          type: selectedType,
+          snippet:
+            snippet.trim() ||
+            (selectedType === "link" ? effectiveTitle : `Auto-indexed under ${selectedCollection}`),
+          collection: selectedCollection,
+          tags: ["smart-capture", selectedType.toLowerCase()],
+        });
+
+        Toast.show({
+          type: "success",
+          text1: "Captured Successfully",
+          text2: `Saved into ${selectedCollection}.`,
+        });
       }
-      // Simulate intelligent AI summarization & organization delay
-      await new Promise((resolve) => setTimeout(resolve, 600));
-
-      addItem({
-        title: effectiveTitle,
-        type: selectedType,
-        snippet:
-          snippet.trim() ||
-          (activeAsset?.fileName
-            ? `${activeAsset.fileName} • Saved in ${selectedCollection}`
-            : `Auto-indexed under ${selectedCollection}`),
-        collection: selectedCollection,
-        tags: ["smart-capture", selectedType.toLowerCase()],
-        remoteId,
-      });
-
-      Toast.show({
-        type: "success",
-        text1: "Captured Successfully",
-        text2: `Saved into ${selectedCollection} with auto-generated AI tags.`,
-      });
 
       setTitle("");
       setSnippet("");

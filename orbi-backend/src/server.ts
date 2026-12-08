@@ -2,6 +2,7 @@ import type { Server } from 'node:http';
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { env } from './config/env.js';
+import { startProcessingWorker, stopProcessingWorker } from './modules/processing/processing.worker.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
@@ -13,6 +14,7 @@ const registerShutdownHandlers = (server: Server): void => {
     shuttingDown = true;
 
     console.log(`[server] ${signal} received, shutting down gracefully...`);
+    stopProcessingWorker();
 
     const forceExit = setTimeout(() => {
       console.error('[server] Shutdown timed out, forcing exit');
@@ -46,6 +48,7 @@ const startServer = async (): Promise<void> => {
     console.log(`[server] Health check: http://localhost:${env.PORT}/api/v1/health`);
   });
 
+  startProcessingWorker();
   registerShutdownHandlers(server);
 };
 

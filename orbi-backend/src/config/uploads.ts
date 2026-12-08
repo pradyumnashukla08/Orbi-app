@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 const configDir = path.dirname(fileURLToPath(import.meta.url));
 
 export const uploadsRoot = path.resolve(process.env.UPLOADS_DIR || path.join(configDir, '..', '..', 'uploads'));
-export const imagesDir = path.join(uploadsRoot, 'images');
+// Keep the legacy `images` directory name so previously stored uploads remain readable.
+export const filesDir = path.join(uploadsRoot, 'images');
 
-mkdirSync(imagesDir, { recursive: true });
+mkdirSync(filesDir, { recursive: true });

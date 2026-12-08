@@ -38,6 +38,7 @@
         }
       ],
       "expo-document-picker",
+      "expo-background-task",
       [
         "expo-media-library",
         {

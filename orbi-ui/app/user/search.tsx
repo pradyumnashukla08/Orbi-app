@@ -4,8 +4,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import SearchBar from "../../components/common/SearchBar";
 import RecentItemCard from "../../components/user/RecentItemCard";
 import MemoryDetailModal from "../../components/user/MemoryDetailModal";
+import api from "../../config/api";
+import clientCatchError from "../../config/clientCatchError";
 import { useUserStore } from "../../stores/user/useUserStore";
 import type { BrainItem, CaptureType } from "../../stores/user/useUserStore";
+import type { SavedFile, SearchResponse } from "../../types/file";
 
 const FILTER_TABS: { key: "all" | CaptureType; label: string }[] = [
   { key: "all", label: "All" },
@@ -16,6 +19,29 @@ const FILTER_TABS: { key: "all" | CaptureType; label: string }[] = [
   { key: "voice", label: "Voice" },
 ];
 
+const toBrainItem = (file: SavedFile): BrainItem => {
+  const mime = file.mimeType.toLowerCase();
+  const type: CaptureType = mime.startsWith("image/")
+    ? "image"
+    : mime.startsWith("audio/")
+      ? "voice"
+      : mime.startsWith("text/")
+        ? "note"
+        : "file";
+
+  return {
+    id: `remote-${file.id}`,
+    title: file.title,
+    type,
+    snippet: file.summary || `${file.collection} • ${file.mimeType}`,
+    timestamp: new Date(file.createdAt).toLocaleDateString(),
+    collection: file.collection,
+    tags: file.tags.length > 0 ? file.tags : ["search"],
+    remoteId: file.id,
+    uploadStatus: "uploaded",
+  };
+};
+
 const AISearch = () => {
   const {
     items,
@@ -25,11 +51,14 @@ const AISearch = () => {
     activeFilter,
     setActiveFilter,
     clearRecentSearches,
+    accessToken,
   } = useUserStore();
 
   const [aiAnswer, setAiAnswer] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<BrainItem | null>(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
+  const [remoteResults, setRemoteResults] = useState<BrainItem[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
 
   const filteredItems = items.filter((item) => {
     const matchesFilter = activeFilter === "all" || item.type === activeFilter;
@@ -42,13 +71,29 @@ const AISearch = () => {
     return matchesFilter && matchesQuery;
   });
 
-  const handleSearchSubmit = () => {
-    if (searchQuery.trim().length > 0) {
+  const displayedItems = remoteResults.length > 0 ? remoteResults : filteredItems;
+
+  const handleSearchSubmit = async () => {
+    const term = searchQuery.trim();
+    if (term.length === 0) return;
+
+    setIsSearching(true);
+    try {
+      const response = await api.get<SearchResponse>("/search", {
+        params: { q: term },
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+      });
+      const mapped = response.data.data.files.map(toBrainItem);
+      setRemoteResults(mapped);
       setAiAnswer(
-        `Based on your saved notes and links, "${searchQuery}" is referenced in your ${
-          filteredItems[0]?.collection ?? "Work"
-        } collection with key focus on technical architecture and growth milestones.`
+        mapped.length > 0
+          ? `Found ${mapped.length} matching item${mapped.length === 1 ? "" : "s"} for "${term}".`
+          : `No indexed matches for "${term}" yet. New uploads are processed automatically.`
       );
+    } catch (error: unknown) {
+      clientCatchError(error);
+    } finally {
+      setIsSearching(false);
     }
   };
 
@@ -82,6 +127,7 @@ const AISearch = () => {
             value={searchQuery}
             onChangeText={(text) => {
               setSearchQuery(text);
+              setRemoteResults([]);
               if (text.length === 0) setAiAnswer(null);
             }}
             onSubmit={handleSearchSubmit}
@@ -155,13 +201,18 @@ const AISearch = () => {
         {/* Search Results or Recent Searches */}
         {searchQuery.trim().length > 0 ? (
           <View>
-            <Text className="mb-3 text-sm font-bold text-white">
-              Results ({filteredItems.length})
-            </Text>
-            {filteredItems.length === 0 ? (
+            <View className="mb-3 flex-row items-center justify-between">
+              <Text className="text-sm font-bold text-white">
+                Results ({displayedItems.length})
+              </Text>
+              {isSearching && (
+                <Text className="text-xs font-semibold text-orbi-glow">Searching…</Text>
+              )}
+            </View>
+            {displayedItems.length === 0 ? (
               <View className="items-center rounded-2xl border border-orbi-border bg-orbi-card p-8">
                 <Text className="text-sm font-semibold text-slate-400">
-                  No matching memories found
+                  {isSearching ? "Searching your vault…" : "No matching memories found"}
                 </Text>
                 <Text className="mt-1 text-xs text-slate-500">
                   Try asking in broader terms or clear filter tags.
@@ -169,7 +220,7 @@ const AISearch = () => {
               </View>
             ) : (
               <View className="gap-2.5">
-                {filteredItems.map((item) => (
+                {displayedItems.map((item) => (
                   <RecentItemCard
                     key={item.id}
                     item={item}

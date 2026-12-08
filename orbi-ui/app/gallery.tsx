@@ -11,11 +11,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import Button from "../components/common/Button";
 import GallerySkeleton from "../components/user/GallerySkeleton";
-import ImagePreviewModal from "../components/user/ImagePreviewModal";
+import FilePreviewModal from "../components/user/FilePreviewModal";
 import api from "../config/api";
 import clientCatchError from "../config/clientCatchError";
+import { syncOutbox } from "../sync/upload";
 import { useUserStore } from "../stores/user/useUserStore";
-import type { SavedImage, SavedImagesResponse } from "../types/image";
+import type { PendingUpload } from "../stores/user/useUserStore";
+import type { SavedFile, SavedFilesResponse } from "../types/file";
 
 type FilterKind = "all" | "images" | "files" | "voice";
 
@@ -41,14 +43,37 @@ const formatSize = (bytes: number): string => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
+const uploadStatusLabel = (upload: PendingUpload): string => {
+  switch (upload.status) {
+    case "uploading":
+      return "Uploading…";
+    case "failed":
+      return "Upload failed";
+    default:
+      return "Waiting to upload";
+  }
+};
+
+const uploadStatusIcon = (upload: PendingUpload): string => {
+  switch (upload.status) {
+    case "uploading":
+      return "…";
+    case "failed":
+      return "⚠️";
+    default:
+      return "⏳";
+  }
+};
+
 const Gallery = () => {
-  const { accessToken, isAuthenticated, hasHydrated } = useUserStore();
-  const [images, setImages] = useState<SavedImage[]>([]);
+  const { accessToken, isAuthenticated, hasHydrated, outbox } = useUserStore();
+  const pendingUploads = outbox.filter((upload) => upload.status !== "uploaded");
+  const [files, setFiles] = useState<SavedFile[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [filter, setFilter] = useState<FilterKind>("all");
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
-  const [selectedImage, setSelectedImage] = useState<SavedImage | null>(null);
+  const [selectedFile, setSelectedFile] = useState<SavedFile | null>(null);
 
   useEffect(() => {
     if (hasHydrated && !isAuthenticated) {
@@ -56,14 +81,14 @@ const Gallery = () => {
     }
   }, [hasHydrated, isAuthenticated]);
 
-  const filteredItems = images.filter((item) => {
+  const filteredItems = files.filter((item) => {
     if (filter === "all") return true;
     if (filter === "images") return isPreviewableImage(item.mimeType);
     if (filter === "voice") return item.mimeType.toLowerCase().startsWith("audio/");
     return !isPreviewableImage(item.mimeType) && !item.mimeType.toLowerCase().startsWith("audio/");
   });
 
-  const loadImages = useCallback(
+  const loadFiles = useCallback(
     async (mode: "initial" | "refresh") => {
       if (!accessToken) {
         setIsLoading(false);
@@ -75,13 +100,14 @@ const Gallery = () => {
         setIsLoading(true);
       } else {
         setIsRefreshing(true);
+        void syncOutbox();
       }
 
       try {
-        const response = await api.get<SavedImagesResponse>("/images", {
+        const response = await api.get<SavedFilesResponse>("/files", {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
-        setImages(response.data.data.images);
+        setFiles(response.data.data.files);
         setTotal(response.data.data.total);
       } catch (error: unknown) {
         clientCatchError(error);
@@ -95,8 +121,8 @@ const Gallery = () => {
 
   useFocusEffect(
     useCallback(() => {
-      void loadImages("initial");
-    }, [loadImages]),
+      void loadFiles("initial");
+    }, [loadFiles]),
   );
 
   return (
@@ -108,7 +134,7 @@ const Gallery = () => {
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
-            onRefresh={() => void loadImages("refresh")}
+            onRefresh={() => void loadFiles("refresh")}
             tintColor="#a855f7"
             colors={["#a855f7"]}
           />
@@ -139,7 +165,7 @@ const Gallery = () => {
             accessibilityLabel="Refresh gallery"
             accessibilityRole="button"
             disabled={isLoading || isRefreshing}
-            onPress={() => void loadImages("refresh")}
+            onPress={() => void loadFiles("refresh")}
             className={`h-9 w-9 items-center justify-center rounded-xl border border-orbi-border bg-orbi-card active:bg-orbi-cardHover ${
               isLoading || isRefreshing ? "opacity-50" : ""
             }`}
@@ -177,6 +203,49 @@ const Gallery = () => {
           })}
         </View>
 
+        {pendingUploads.length > 0 && (
+          <View className="mb-4 gap-2">
+            <View className="flex-row items-center justify-between">
+              <Text className="text-sm font-bold text-white">
+                Waiting to upload ({pendingUploads.length})
+              </Text>
+              <Pressable
+                accessibilityLabel="Retry pending uploads"
+                accessibilityRole="button"
+                onPress={() => {
+                  const store = useUserStore.getState();
+                  store.outbox
+                    .filter((upload) => upload.status === "failed")
+                    .forEach((upload) =>
+                      store.updateUpload(upload.localId, { status: "pending", attempts: 0 }),
+                    );
+                  void syncOutbox();
+                }}
+                className="rounded-lg border border-orbi-border bg-orbi-card px-2.5 py-1 active:bg-orbi-cardHover"
+              >
+                <Text className="text-[11px] font-semibold text-slate-300">Retry</Text>
+              </Pressable>
+            </View>
+            {pendingUploads.map((upload) => (
+              <View
+                key={upload.localId}
+                className="flex-row items-center justify-between rounded-xl border border-orbi-border bg-orbi-card px-3 py-2.5"
+              >
+                <View className="flex-1 pr-3">
+                  <Text numberOfLines={1} className="text-xs font-semibold text-white">
+                    {upload.title}
+                  </Text>
+                  <Text numberOfLines={1} className="mt-0.5 text-[11px] text-slate-400">
+                    {upload.collection} • {uploadStatusLabel(upload)}
+                    {upload.lastError ? ` • ${upload.lastError}` : ""}
+                  </Text>
+                </View>
+                <Text className="text-base">{uploadStatusIcon(upload)}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+
         {isLoading ? (
           <GallerySkeleton key="gallery-skeleton" />
         ) : filteredItems.length === 0 ? (
@@ -206,7 +275,7 @@ const Gallery = () => {
                   key={item.id}
                   accessibilityLabel={`Preview ${item.title}`}
                   accessibilityRole="button"
-                  onPress={() => setSelectedImage(item)}
+                  onPress={() => setSelectedFile(item)}
                   style={{ width: "48%" }}
                   className="overflow-hidden rounded-2xl border border-orbi-border bg-orbi-card active:opacity-80"
                 >
@@ -234,6 +303,16 @@ const Gallery = () => {
                     <Text numberOfLines={1} className="mt-0.5 text-[11px] text-slate-400">
                       {item.collection} • {new Date(item.createdAt).toLocaleDateString()}
                     </Text>
+                    {item.processingStatus !== "ready" && (
+                      <Text
+                        numberOfLines={1}
+                        className={`mt-0.5 text-[10px] font-semibold ${
+                          item.processingStatus === "failed" ? "text-red-400" : "text-amber-400"
+                        }`}
+                      >
+                        {item.processingStatus === "failed" ? "AI processing failed" : "AI processing…"}
+                      </Text>
+                    )}
                   </View>
                 </Pressable>
               );
@@ -242,14 +321,13 @@ const Gallery = () => {
         )}
       </ScrollView>
 
-      <ImagePreviewModal
-        visible={selectedImage !== null}
-        image={selectedImage}
-        onClose={() => setSelectedImage(null)}
+      <FilePreviewModal
+        visible={selectedFile !== null}
+        file={selectedFile}
+        onClose={() => setSelectedFile(null)}
       />
     </SafeAreaView>
   );
 };
 
 export default Gallery;
-
