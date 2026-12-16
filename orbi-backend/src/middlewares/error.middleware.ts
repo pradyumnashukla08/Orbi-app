@@ -110,6 +110,9 @@ export const errorHandler = (
   console.error(
     `[error] ${req.method} ${req.path} -> ${statusCode} (requestId: ${req.id})`,
   );
+  if (details !== undefined) {
+    console.error('[error] details', { requestId: req.id, details });
+  }
 
   if (statusCode >= 500) {
     console.error(error);

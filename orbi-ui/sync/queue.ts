@@ -52,6 +52,6 @@ export const queueMediaCapture = async (input: QueueMediaInput): Promise<string>
     createdAt: new Date().toISOString(),
   });
 
-  void syncOutbox();
+  void syncOutbox([clientId]);
   return itemId;
 };

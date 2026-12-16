@@ -56,6 +56,14 @@ export const validateFileCreate = (req: Request, _res: Response, next: NextFunct
       message: issue.message,
     }));
 
+    console.error('[files] validation failed', {
+      requestId: req.id,
+      mode: req.file ? 'multipart' : 'json',
+      bodyKeys: Object.keys((req.body ?? {}) as Record<string, unknown>),
+      hasFile: Boolean(req.file),
+      details,
+    });
+
     next(ApiError.unprocessable('Validation failed', details));
     return;
   }

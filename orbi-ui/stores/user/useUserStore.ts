@@ -5,6 +5,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 export type CaptureType = "note" | "link" | "image" | "voice" | "file";
 
 export type UploadStatus = "pending" | "uploading" | "uploaded" | "failed";
+export type JobStatus = "QUEUED" | "PROCESSING" | "DONE" | "FAILED" | "TIMEOUT";
 
 export type PendingUpload = {
   localId: string;
@@ -19,6 +20,8 @@ export type PendingUpload = {
   size: number;
   status: UploadStatus;
   remoteId?: string;
+  jobId?: string;
+  jobStatus?: JobStatus;
   attempts: number;
   lastError?: string;
   createdAt: string;
@@ -34,6 +37,9 @@ export type BrainItem = {
   tags: string[];
   remoteId?: string;
   uploadStatus?: UploadStatus;
+  jobId?: string;
+  jobStatus?: JobStatus;
+  jobError?: string;
 };
 
 export type Collection = {
@@ -79,6 +85,7 @@ export type UserState = {
   editItem: (updatedItem: BrainItem) => void;
   deleteItem: (id: string) => void;
   addCollection: (newCollection: Collection) => void;
+  updateItemByJobId: (jobId: string, patch: Partial<Pick<BrainItem, "jobStatus" | "jobError" | "remoteId" | "snippet">>) => void;
 };
 
 const INITIAL_ITEMS: BrainItem[] = [
@@ -311,6 +318,13 @@ export const useUserStore = create<UserState>()(
       addCollection: (newCollection: Collection) =>
         set((state) => ({
           collections: [newCollection, ...state.collections],
+        })),
+
+      updateItemByJobId: (jobId: string, patch: Partial<Pick<BrainItem, "jobStatus" | "jobError" | "remoteId" | "snippet">>) =>
+        set((state) => ({
+          items: state.items.map((item) =>
+            item.jobId === jobId ? { ...item, ...patch } : item
+          ),
         })),
     }),
     {

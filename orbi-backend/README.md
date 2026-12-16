@@ -1314,8 +1314,8 @@ not add it just because it appears in this example.
 -   [ ] Configure environment variables.
 -   [ ] Start the database.
 -   [ ] Apply migrations.
--   [ ] Start the API.
--   [ ] Start the worker.
+-   [ ] Start API + embedded worker with `npm run dev` (single terminal; `WORKER_ENABLED=true` by default).
+-   [ ] Optional: set `WORKER_ENABLED=false` and start a dedicated worker with `npm run worker`.
 -   [ ] Start the mobile app.
 -   [ ] Test image import and local persistence.
 -   [ ] Test one complete processing job.

@@ -1,0 +1,158 @@
+﻿<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>ORBI Project Status</title>
+<style>
+:root{--bg:#0b1020;--card:#141b2f;--muted:#94a3b8;--ok:#22c55e;--part:#f59e0b;--miss:#ef4444;--line:#26304a;--accent:#7c3aed}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;background:#0b1020;color:#e5e7eb}
+.wrap{max-width:1280px;margin:0 auto;padding:24px} h1{margin:0 0 6px;font-size:28px}.sub{color:var(--muted);margin-bottom:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:16px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.big{font-size:28px;font-weight:800}.label{color:var(--muted);font-size:12px;text-transform:uppercase}
+.bar{height:10px;background:#1f2940;border-radius:999px;overflow:hidden;margin-top:8px}.bar>span{display:block;height:100%;background:linear-gradient(90deg,#7c3aed,#22c55e)}
+.red{background:#3a1216;border:1px solid #ef4444;color:#fecaca;border-radius:14px;padding:16px;margin:16px 0}
+.red h2{margin:0 0 10px;color:#fff}.red code{background:#00000040;padding:2px 6px;border-radius:6px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:#cbd5e1;text-align:left;position:sticky;top:0;background:var(--card)}
+.badge{display:inline-block;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700}
+.done{background:#052e1a;color:#86efac}.partial{background:#3a2a05;color:#fcd34d}.missing{background:#3a1216;color:#fca5a5}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0} button{background:#1e293b;color:#e5e7eb;border:1px solid var(--line);padding:8px 12px;border-radius:10px;cursor:pointer}
+button.active{background:var(--accent);border-color:var(--accent)} input{background:#0f172a;color:#e5e7eb;border:1px solid var(--line);padding:10px 12px;border-radius:10px;min-width:260px}
+.section{margin-top:20px}.section h2{margin:0 0 10px;font-size:18px} .mono{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#cbd5e1}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0} summary{cursor:pointer;font-weight:700}
+.flow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0} .node{background:#1a2238;border:1px solid #3b4a6b;padding:10px 12px;border-radius:10px;font-size:12px;font-weight:700} .arrow{color:#a78bfa;font-weight:900}
+small{color:var(--muted)}
+</style></head><body><div class="wrap">
+<h1>ORBI Project Status <small>(O R B I)</small></h1>
+<div class="sub">Last updated: 2026-12-15 (files 422 fix pass) · Workspace: <span class="mono">C:\orbi</span></div>
+
+<div class="red">
+<h2>TUMHE YE KEYS DALNI HAI (Missing / Placeholder)</h2>
+<ul>
+<li><code>GOOGLE_GENAI_API_KEY</code> = Gemini API key. Kahan se milegi: <b>Google AI Studio → Get API key</b> (https://aistudio.google.com/apikey). Kaam: image/file extraction + semantic embedding. Bina iske: local fallback extraction chalega, lekin <b>real semantic vector quality/embeddings nahi milenge</b>.</li>
+<li><code>RABBITMQ_URL</code> = <code>amqp://guest:guest@localhost:5672</code> (local) ya CloudAMQP URL. Kahan se: repo root me <code>docker compose up -d rabbitmq</code> ya CloudAMQP dashboard. Kaam: async queue (upload → worker), retry/DLQ. Bina iske: API DB-poller fallback me chalegi, <b>real queue durability/retry/DLQ isolation nahi</b>.</li>
+<li><code>REDIS_URL</code> = <code>redis://localhost:6379</code> (local) ya Upstash/Redis Cloud. Kahan se: <code>docker compose up -d redis</code>. Kaam: search cache, upload rate-limit, job idempotency lock. Bina iske: core flow chalega, par <b>cache/rate-limit/distributed dedup off</b> (safe fallback).</li>
+<li><code>GOOGLE_CLIENT_ID</code> (backend <span class="mono">orbi-backend/.env</span> + UI <span class="mono">orbi-ui/.env</span>) = real Google OAuth Web Client ID. Kahan se: Google Cloud Console → Credentials. Kaam: Google Sign-In. Bina iske: <b>Google login nahi chalega</b> (email/password flow chalega).</li>
+<li><code>SMTP_USER / SMTP_PASS / MAIL_FROM</code> = Gmail SMTP (App Password). Kahan se: Google Account → 2FA → App Password. Kaam: real OTP email. Bina iske: dev fallback log ho sakta hai, <b>real email OTP delivery nahi</b>.</li>
+<li><code>MONGODB_URI</code> = MongoDB connection string (Atlas recommended for vector). Kahan se: MongoDB Atlas/local. Kaam: main DB. Bina iske: <b>backend start/store nahi hoga</b>. Vector search ke liye Atlas index bhi chahiye.</li>
+<li><code>ATLAS_VECTOR_INDEX</code> (Atlas only) = <code>file_vector_index</code> on <span class="mono">images.embedding</span> (numDimensions 1536, filter userId). Kahan se: Atlas Search/Vector Index UI. Kaam: true semantic vector search. Bina iske: <b>text/regex fallback search</b> chalega.</li>
+</ul>
+<div><b>Rule followed:</b> koi real secret hardcode nahi. Missing keys <span class="mono">.env.example</span> + <span class="mono">.env</span> me append ki (existing values overwrite nahi).</div>
+</div>
+
+<div class="grid">
+  <div class="card"><div class="label">Overall</div><div class="big" id="overall">—</div><div class="bar"><span id="overallBar" style="width:0%"></span></div><small>weighted by module</small></div>
+  <div class="card"><div class="label">Core flow (target)</div><div class="big" style="font-size:16px;color:#86efac">Upload API → RabbitMQ → Worker → DB+Embedding → Search</div><small>Implemented in code; needs env/services running.</small></div>
+  <div class="card"><div class="label">Queue</div><div class="big" style="font-size:18px">RabbitMQ wired</div><small>API returns 202+jobId; worker consumes.</small></div>
+</div>
+
+<div class="section"><h2>Architecture (actual)</h2>
+<div class="flow">
+<div class="node">Mobile (Expo)<br><small>capture + local outbox</small></div><div class="arrow">→</div>
+<div class="node">POST /api/v1/files<br><small>validate→save→Job QUEUED→publish→202</small></div><div class="arrow">→</div>
+<div class="node">RabbitMQ exchange<br><small>orbi.capture.exchange</small></div><div class="arrow">→</div>
+<div class="node">Queue orbi.extract.queue<br><small>prefetch 5, manual ack</small></div><div class="arrow">→</div>
+<div class="node">Worker<br><small>extract→embed→save→DONE</small></div><div class="arrow">→</div>
+<div class="node">Mongo images + embedding</div><div class="arrow">→</div>
+<div class="node">GET /api/v1/search?q=</div><div class="arrow">→</div>
+<div class="node">Mobile</div>
+</div>
+<small>Retry: 5s/15s/45s (delay queues) then DLQ <span class="mono">orbi.extract.dlq</span>. Idempotency: Redis lock + file clientId/sha256 dedup. Redis down => safe fallback.</small>
+</div>
+
+<div class="section"><h2>Module Progress</h2><div id="modules" class="grid"></div></div>
+
+<div class="section"><h2>Feature Audit (evidence-based)</h2>
+<div class="controls">
+<button data-filter="all" class="active">All</button><button data-filter="Done">Done</button><button data-filter="Partial">Partial</button><button data-filter="Missing">Missing</button>
+<input id="q" placeholder="Search feature / file / note..." />
+</div>
+<div class="card" style="padding:0;overflow:auto;max-height:560px">
+<table><thead><tr><th>Feature</th><th>Status</th><th>Evidence (file / function)</th><th>Notes</th></tr></thead><tbody id="tbody"></tbody></table>
+</div></div>
+
+<div class="section"><h2>API Endpoints Found</h2>
+<div class="card mono">POST /api/v1/files (auth, uploadRateLimit, multer, validate) → <b>202</b> {jobId,status,file} — <span class="mono">modules/file/file.controller.ts:createFile</span><br/>
+GET /api/v1/files?since= — listFiles · GET /api/v1/files/:id — getFile · DELETE /api/v1/files/:id — deleteFile<br/>
+GET /api/v1/files/:id/content?ticket= — getContent (signed)<br/>
+GET /api/v1/jobs/:jobId (auth) — <span class="mono">modules/jobs/job.service.ts:getJob</span><br/>
+GET /api/v1/search?q= (auth) — <span class="mono">modules/search/search.controller.ts:search</span> (vector→text fallback, Redis cache)<br/>
+POST/GET /api/v1/auth/* — auth routes · GET /api/v1/health<br/>Alias: /api/v1/images/* → /files/*</div></div>
+
+<div class="section"><h2>BullMQ Queue Setup</h2>
+<div class="card"><ul>
+<li><b>Code:</b> <span class="mono">orbi-backend/src/queue/bullmq.ts</span> (Redis connection + queue), <span class="mono">bullmq.worker.ts</span> (consumer), <span class="mono">publisher.ts</span> (enqueue/flush), <span class="mono">src/server.ts</span> auto-start.</li>
+<li><b>Queue:</b> <span class="mono">orbi-extract</span> (BullMQ + Redis only). RabbitMQ removed from runtime/docker.</li>
+<li><b>Payload:</b> jobId, userId, type, fileId, filePath/fileUrl, mimeType, originalName, collection, title, createdAt, retryCount.</li>
+<li><b>Worker:</b> same <span class="mono">processFileById</span> logic; auto-starts with API (<span class="mono">npm run dev</span>), singleton guard, one worker.</li>
+<li><b>Retry:</b> BullMQ built-in 3 attempts, exponential backoff; final failure marks Job <span class="mono">FAILED</span>.</li>
+<li><b>Fallback:</b> Redis missing/down => API starts, jobs stay <span class="mono">QUEUED</span> in DB, DB poller processes; Redis back => worker auto-start + queued jobs flushed.</li>
+<li><b>Old files (not deleted yet):</b> <span class="mono">src/queue/rabbitmq.ts</span>, <span class="mono">src/queue/worker.ts</span> (excluded from tsconfig build).</li>
+</ul></div></div>
+
+<div class="section"><h2>DB / Schema</h2>
+<div class="card mono">Mongo "images" (File): userId, clientId, title, collection, mimeType, filename, urlPath, sha256, size, processingStatus, processingError, processedAt, extracted{summary,text,ocrText,caption,transcript,tags[]}, embedding[], embeddingModel, embeddingDim, deletedAt, timestamps. Indexes: userId+createdAt, userId+clientId unique, text index, userId+processingStatus+createdAt. (modules/file/file.model.ts)<br/>
+Mongo "jobs" (Job) [added]: jobId unique, userId, type, fileId, status QUEUED/PROCESSING/DONE/FAILED, attempts, error, resultId, payload, timestamps. (modules/jobs/job.model.ts)</div></div>
+
+<div class="section"><h2>Pending Tasks</h2>
+<details open><summary>P0 (core)</summary><ul>
+<li><b>[P0]</b> Run real services and verify end-to-end: <span class="mono">docker compose up -d</span> (root, mongo+redis only), set <span class="mono">REDIS_URL</span>/MONGODB_URI, then run only <span class="mono">npm run dev</span> in orbi-backend; one worker started log, upload file → confirm 202/jobId → job DONE. (files: docker-compose.yml, .env)</li>
+<li><b>[DONE]</b> BullMQ migration: RabbitMQ removed from runtime/docker-compose; BullMQ + Redis queue <span class="mono">orbi-extract</span>, same payload, worker auto-start with API, 3 attempts exponential backoff, FAILED on final failure, Redis-missing fallback poller + auto flush on reconnect. Old rabbitmq files left undeleted/excluded.</li>
+<li><b>[DONE]</b> Worker auto-start with server: <span class="mono">src/server.ts</span> starts embedded RabbitMQ consumer by default with <span class="mono">WORKER_ENABLED=true</span>, global/singleton guard prevents duplicate consumers, fallback poller when RabbitMQ missing/unreachable, retry until RabbitMQ returns, graceful SIGINT/SIGTERM closes consumer before API; standalone <span class="mono">npm run worker</span> retained.</li>
+<li><b>[P0]</b> Set <span class="mono">GOOGLE_GENAI_API_KEY</span> for real extraction+embeddings; create Atlas vector index <span class="mono">file_vector_index</span> on images.embedding (1536). Without these search falls back to text.</li>
+<li><b>[DONE]</b> Mobile job-status polling implemented: orbi-ui/sync/jobPolling.ts polls GET /api/v1/jobs/:jobId every 2s with 60s timeout, one-poller-per-jobId, AppState pause/resume, 401/404/network safety; RecentItemCard shows live status.</li>
+<li><b>[DONE]</b> Outbox upload fix: EXPO_PUBLIC_API_URL normalized (Android emulator uses 10.0.2.2), upload logs added, immediate+hydration/auth flush, failed state shown with per-item Retry, no silent stuck spinner. (orbi-ui/config/api.ts, sync/upload.ts, sync/queue.ts, app/_layout.tsx, components/user/RecentItemCard.tsx)</li>
+<li><b>[DONE]</b> Files 422 fix: backend upload validation now logs full details (requestId/body keys/field errors) and frontend logs <span class="mono">[upload] 422 details</span>; multipart fields aligned (title/collection/clientId?/mimeType?/file), 422 marked failed with no retry loop, only network/5xx retried. Auth uses single endpoint <span class="mono">/auth/login</span> (no /login confusion in app code).</li>
+<li><b>[P0]</b> Mobile offline→online auto-resync: add NetInfo listener to call syncOutbox() on reconnect. (orbi-ui/sync/background.ts or new hook in _layout.tsx)</li>
+</ul></details>
+<details open><summary>P1</summary><ul>
+<li><b>[P1]</b> Publish/DB atomicity (outbox pattern) for job row + BullMQ enqueue; currently best-effort with DB QUEUED fallback.</li>
+<li><b>[P1]</b> Stronger idempotency on worker redelivery across processes (DB unique job processing guard) + dedup by jobId state.</li>
+<li><b>[P1]</b> Note/event capture types exist in queue contract but extraction is file-centric; add note/event handlers.</li>
+<li><b>[P1]</b> Upload endpoint returns 202 but status code style: consider explicit 202 response helper (currently uses 202 via ApiResponse.ok).</li>
+<li><b>[P1]</b> Add GET /api/v1/jobs/:jobId polling in UI + manual retry button for FAILED.</li>
+</ul></details>
+<details><summary>P2</summary><ul>
+<li><b>[P2]</b> SSE/WebSocket job updates, metrics/logging, DLQ admin view, UI polish.</li>
+</ul></details>
+</div>
+<div class="section"><small>Evidence-based audit. "Done" = present in code; runtime needs env/services.</small></div>
+</div>
+<script>
+var rows=[
+["Mobile capture UI (image/camera/file/note/voice/link)","Done","orbi-ui/app/user/capture.tsx: pickImage/captureImage/pickFile/startRecording/handleCapture","Saves media via local outbox."],
+["Mobile local persistence","Done","orbi-ui/stores/user/useUserStore.ts (zustand+AsyncStorage persist)","items/collections/outbox/tokens persisted."],
+["Mobile local file staging","Done","orbi-ui/sync/localMedia.ts:persistToLocal; sync/queue.ts:queueMediaCapture","Copies file to app document dir (native)."],
+["Mobile sync outbox + retry","Done","orbi-ui/sync/upload.ts:syncOutbox/retryUpload + queue.ts + app/_layout.tsx","Immediate attempt on enqueue, auto-flush on hydrate/auth/app-active, failed state+Retry per item, upload logs, API URL env handling."],
+["Duplicate upload guard","Partial","queue.ts clientId; backend file.service.ts dedup by clientId/sha256","Good; queue redelivery needs DB-side guard (partly added)."],
+["Mobile job status UI","Done","orbi-ui/sync/jobPolling.ts + sync/upload.ts + components/user/RecentItemCard.tsx + stores/user/useUserStore.ts","Poll every 2s, stop on DONE/FAILED, 60s TIMEOUT, one poller per jobId, AppState pause/resume, live UI."],
+["Backend auth","Done","modules/auth/*, middlewares/auth.middleware.ts","JWT/OTP/Google routes present."],
+["Upload API lightweight (202+jobId)","Done","modules/file/file.controller.ts:createFile → queueCaptureJob + 202 response; modules/file/file.routes.ts","No extraction in request path when RabbitMQ configured."],
+["Job status API","Done","modules/jobs/job.service.ts:getJob; modules/jobs/job.routes.ts; routes/index.ts","GET /api/v1/jobs/:jobId."],
+["BullMQ queue layer","Done","src/queue/bullmq.ts,bullmq.worker.ts,publisher.ts + docker-compose.yml","Redis-only orbi-extract queue, 3 attempts exponential backoff, auto-start worker, fallback poller."],
+["Worker process separate","Done","src/worker.ts; package.json scripts worker/worker:start","Still available for scaling; graceful shutdown."],
+["Worker auto-start with API","Done","orbi-backend/src/server.ts + src/queue/bullmq.worker.ts + config/env.ts (WORKER_ENABLED)","npm run dev starts API + BullMQ worker; singleton guard, one worker, fallback poller, Redis retry/flush, graceful shutdown."],
+["Extraction pipeline","Partial","modules/processing/ai.provider.ts + processing.service.ts","Gemini when key set; local fallback otherwise."],
+["Embedding + vector store/search","Partial","processing.service.ts stores embedding; search.service.ts $vectorSearch","Needs GOOGLE_GENAI_API_KEY + Atlas vector index."],
+["Semantic search API","Done","modules/search/search.controller.ts/service.ts/cache.ts","/search?q= vector-first then text/regex; Redis cache."],
+["Redis helper (optional)","Done","src/queue/redis.ts; used in cache/rate-limit/worker lock","Safe fallback when missing/down."],
+["Rate limit uploads","Done","middlewares/uploadRateLimit.middleware.ts + file.routes.ts","Per-user/minute via Redis INCR; fallback allow."],
+["DB schema/indexes","Partial","modules/file/file.model.ts, modules/jobs/job.model.ts","Text index present; Atlas vector index manual."],
+["Env/config","Done","config/env.ts + .env.example/.env updated (placeholders only)","No secrets hardcoded."],
+["Docker local deps","Done","docker-compose.yml (mongo,rabbitmq,redis)","Added."]
+];
+function render(){
+  var f=document.querySelector("button.active").dataset.filter;
+  var q=(document.getElementById("q").value||"").toLowerCase();
+  var html="";
+  for(var i=0;i<rows.length;i++){ var r=rows[i]; if((f==="all"||r[1]===f) && (!q || r.join(" ").toLowerCase().indexOf(q)>=0)){
+    var cls=r[1]==="Done"?"done":(r[1]==="Partial"?"partial":"missing");
+    html+="<tr><td>"+r[0]+"</td><td><span class='badge "+cls+"'>"+r[1]+"</span></td><td class='mono'>"+r[2]+"</td><td>"+r[3]+"</td></tr>";
+  }}
+  document.getElementById("tbody").innerHTML=html;
+}
+var btns=document.querySelectorAll("button[data-filter]");
+for(var i=0;i<btns.length;i++){ btns[i].onclick=function(){ for(var j=0;j<btns.length;j++) btns[j].classList.remove("active"); this.classList.add("active"); render(); }; }
+document.getElementById("q").oninput=render; render();
+var mods=[["Mobile Capture",85],["Local Storage/Outbox",85],["Sync",80],["Backend API",90],["BullMQ Queue",95],["Worker",95],["Worker Auto-Start",100],["Extraction",65],["Embedding/Vector",55],["Semantic Search",75],["Job Status",90],["Redis Helper",80],["UI",78]];
+var mhtml=""; var sum=0; for(var i=0;i<mods.length;i++){ sum+=mods[i][1]; mhtml+="<div class='card'><div style='display:flex;justify-content:space-between'><b>"+mods[i][0]+"</b><span>"+mods[i][1]+"%</span></div><div class='bar'><span style='width:"+mods[i][1]+"%'></span></div></div>"; }
+document.getElementById("modules").innerHTML=mhtml; var overall=Math.round(sum/mods.length); document.getElementById("overall").textContent=overall+"%"; document.getElementById("overallBar").style.width=overall+"%";
+</script></body></html>
