@@ -51,6 +51,14 @@ const envSchema = z
     PROCESSING_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
     PROCESSING_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
     PROCESSING_BATCH_SIZE: z.coerce.number().int().positive().max(50).default(5),
+    QUEUE_NAME: z.string().trim().default('orbi-extract'),
+    QUEUE_CONCURRENCY: z.coerce.number().int().positive().max(50).default(5),
+    QUEUE_RETRY_MAX: z.coerce.number().int().min(0).max(10).default(3),
+    REDIS_URL: z.preprocess(emptyToUndefined, z.string().trim().optional()),
+    REDIS_ENABLED: z.enum(['true', 'false']).default('true'),
+    SEARCH_CACHE_TTL_SECONDS: z.coerce.number().int().positive().default(300),
+    UPLOAD_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(20),
+    WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
   })
   .superRefine((value, ctx) => {
     if (Boolean(value.SMTP_USER) !== Boolean(value.SMTP_PASS)) {

@@ -70,6 +70,8 @@ Start the backend:
 npm run dev
 ```
 
+`npm run dev` starts the API server **and** the RabbitMQ worker in the same terminal (logs are prefixed `[API]` and `[WORKER]`). A second terminal for `npm run worker` is no longer needed. Set `WORKER_ENABLED=false` in `orbi-backend/.env` to run API-only and keep `npm run worker` available for dedicated/scaled workers. See `docs/WORKER_AUTO_START_TEST.md`.
+
 Verify health endpoint:
 
 ```text

@@ -25,7 +25,17 @@ const host =
   Platform.OS === "android" && (rawHost === "localhost" || rawHost === "127.0.0.1")
     ? "10.0.2.2"
     : rawHost;
-const origin = process.env.EXPO_PUBLIC_API_URL || ("http://" + host + ":3000");
+const configuredOrigin = process.env.EXPO_PUBLIC_API_URL?.trim();
+if (!configuredOrigin) {
+  console.warn(`[api] EXPO_PUBLIC_API_URL missing; using detected host ${host}:3000`);
+}
+const normalizeOrigin = (value: string): string => {
+  const cleaned = value.replace(/\/+$/, "");
+  return Platform.OS === "android"
+    ? cleaned.replace(/^(https?):\/\/(?:localhost|127\.0\.0\.1)(?=:|\/|$)/, "$1://10.0.2.2")
+    : cleaned;
+};
+const origin = normalizeOrigin(configuredOrigin || `http://${host}:3000`);
 
 const api = axios.create({
   baseURL: `${origin}/api/v1`,

@@ -7,10 +7,26 @@ type ApiErrorBody = {
   message?: string;
   error?: string;
   code?: string;
+  details?: unknown;
 };
 
 const getString = (value: unknown): string | undefined =>
   typeof value === "string" && value.length > 0 ? value : undefined;
+
+const detailMessage = (details: unknown): string | undefined => {
+  if (!Array.isArray(details)) return undefined;
+  const parts = details
+    .map((detail) => {
+      if (!detail || typeof detail !== "object") return undefined;
+      const record = detail as { field?: unknown; message?: unknown };
+      const field = getString(record.field);
+      const message = getString(record.message);
+      if (!message) return undefined;
+      return field ? `${field}: ${message}` : message;
+    })
+    .filter((part): part is string => Boolean(part));
+  return parts.length > 0 ? parts.slice(0, 3).join("; ") : undefined;
+};
 
 const clientCatchError = (error: unknown): void => {
   if (isAxiosError(error)) {
@@ -31,11 +47,13 @@ const clientCatchError = (error: unknown): void => {
       return;
     }
 
-    const message =
+    const base =
       getString(data?.message) ??
       getString(data?.error) ??
       getString(error.response?.statusText) ??
       "Server error";
+    const details = detailMessage(data?.details);
+    const message = details ? `${base}: ${details}` : base;
 
     Toast.show({ type: "error", text1: "Error", text2: message });
     return;
