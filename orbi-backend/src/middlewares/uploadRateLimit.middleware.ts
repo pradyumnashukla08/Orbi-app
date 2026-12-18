@@ -1,4 +1,4 @@
-﻿import type { Request, Response } from "express";
+import type { Request, Response } from "express";
 import { env } from "../config/env.js";
 import { redisIncrWithTtl } from "../queue/redis.js";
 

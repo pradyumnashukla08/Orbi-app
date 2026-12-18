@@ -1,4 +1,4 @@
-﻿import { createHash } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { Request, Response } from "express";
 import { isObjectIdOrHexString } from "mongoose";
 import { ApiError } from "../../utils/ApiError.js";
