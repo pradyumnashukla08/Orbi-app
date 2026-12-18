@@ -5,7 +5,7 @@ import morgan from 'morgan';
 import { allowedOrigins, env } from './config/env.js';
 import { errorHandler } from './middlewares/error.middleware.js';
 import { notFoundHandler } from './middlewares/notFound.middleware.js';
-import { apiRateLimiter } from './middlewares/rateLimit.middleware.js';
+import { apiRateLimiter, contentRateLimiter } from './middlewares/rateLimit.middleware.js';
 import { requestIdHandler } from './middlewares/requestId.middleware.js';
 import { router } from './routes/index.js';
 
@@ -18,7 +18,12 @@ export const createApp = (): Express => {
   app.set('trust proxy', 1);
 
   app.use(requestIdHandler);
-  app.use(helmet());
+  app.use(
+    helmet({
+      referrerPolicy: { policy: 'no-referrer' },
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
   app.use(
     cors({
       origin: allowedOrigins,
@@ -33,6 +38,7 @@ export const createApp = (): Express => {
   }
 
   app.use('/api', apiRateLimiter);
+  app.use('/api/v1/files/:id/content', contentRateLimiter);
   app.use('/api/v1', router);
 
   app.use(notFoundHandler);

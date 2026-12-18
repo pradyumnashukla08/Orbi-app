@@ -46,7 +46,7 @@ const Skeleton = ({
           width: width as any,
           height: height as any,
           borderRadius,
-          backgroundColor: "#334155",
+          backgroundColor: "#E6DFD3",
           opacity: opacityAnim,
         },
       ]}

@@ -43,7 +43,7 @@ const envSchema = z
     UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(50 * 1024 * 1024),
     AI_PROVIDER: z.enum(['gemini', 'local']).default('gemini'),
     GOOGLE_GENAI_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
-    GEMINI_EXTRACT_MODEL: z.string().trim().default('gemini-2.5-flash'),
+    GEMINI_EXTRACT_MODEL: z.string().trim().default('gemini-3.5-flash-lite'),
     GEMINI_EMBEDDING_MODEL: z.string().trim().default('gemini-embedding-2'),
     GEMINI_EMBEDDING_DIM: z.coerce.number().int().positive().default(1536),
     ATLAS_VECTOR_INDEX: z.string().trim().default('file_vector_index'),

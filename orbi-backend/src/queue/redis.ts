@@ -1,4 +1,4 @@
-﻿import { Redis } from "ioredis";
+import { Redis } from "ioredis";
 import { env } from "../config/env.js";
 
 let client: Redis | null = null;
@@ -25,10 +25,20 @@ export async function redisGet(key: string): Promise<string | null> {
   try { const r = getRedis(); return r ? await r.get(key) : null; } catch { return null; }
 }
 export async function redisSetEx(key: string, ttlSeconds: number, value: string): Promise<void> {
-  try { const r = getRedis(); if (r) await r.set(key, value, "EX", ttlSeconds); } catch {}
+  try {
+    const r = getRedis();
+    if (r) await r.set(key, value, "EX", ttlSeconds);
+  } catch {
+    return;
+  }
 }
 export async function redisDel(key: string): Promise<void> {
-  try { const r = getRedis(); if (r) await r.del(key); } catch {}
+  try {
+    const r = getRedis();
+    if (r) await r.del(key);
+  } catch {
+    return;
+  }
 }
 export async function redisIncrWithTtl(key: string, ttlSeconds: number): Promise<number | null> {
   try {
@@ -42,6 +52,11 @@ export async function redisSetNx(key: string, ttlSeconds: number, value: string)
   try { const r = getRedis(); if (!r) return null; const res = await r.set(key, value, "EX", ttlSeconds, "NX"); return res === "OK"; } catch { return null; }
 }
 export async function closeRedis(): Promise<void> {
-  try { await client?.quit(); } catch {}
+  try {
+    await client?.quit();
+  } catch {
+    client = null;
+    return;
+  }
   client = null;
 }

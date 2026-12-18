@@ -1,6 +1,17 @@
-import React, { useState } from "react";
-import { Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useState } from "react";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  TextInput,
+  View,
+} from "react-native";
 import Toast from "react-native-toast-message";
+import { Ionicons } from "@expo/vector-icons";
+import AppText from "../common/AppText";
+import { validateCollectionName } from "../../config/validation";
 import { useUserStore } from "../../stores/user/useUserStore";
 
 type CreateCollectionModalProps = {
@@ -8,31 +19,49 @@ type CreateCollectionModalProps = {
   onClose: () => void;
 };
 
-const PRESET_EMOJIS = ["📁", "💡", "🚀", "📚", "💼", "🎯", "🎨", "🧠", "⚡", "🌟"];
+const PRESET_ICONS: (keyof typeof Ionicons.glyphMap)[] = [
+  "folder-outline",
+  "bulb-outline",
+  "book-outline",
+  "briefcase-outline",
+  "code-slash-outline",
+  "leaf-outline",
+  "color-palette-outline",
+  "rocket-outline",
+  "layers-outline",
+  "star-outline",
+];
 
 const PRESET_COLORS = [
-  { label: "Indigo", hex: "#6366F1" },
-  { label: "Purple", hex: "#8B5CF6" },
-  { label: "Pink", hex: "#EC4899" },
-  { label: "Cyan", hex: "#06B6D4" },
-  { label: "Emerald", hex: "#10B981" },
-  { label: "Amber", hex: "#F59E0B" },
-  { label: "Rose", hex: "#F43F5E" },
+  { label: "Cobalt", hex: "#2563EB" },
+  { label: "Indigo", hex: "#4F46E5" },
+  { label: "Sky", hex: "#0284C7" },
+  { label: "Emerald", hex: "#059669" },
+  { label: "Amber", hex: "#D97706" },
+  { label: "Rose", hex: "#E11D48" },
+  { label: "Pink", hex: "#DB2777" },
 ];
 
 const CreateCollectionModal = ({ visible, onClose }: CreateCollectionModalProps) => {
   const addCollection = useUserStore((state) => state.addCollection);
+  const collections = useUserStore((state) => state.collections);
   const [name, setName] = useState("");
-  const [emoji, setEmoji] = useState("📁");
-  const [accentColor, setAccentColor] = useState("#6366F1");
+  const [iconName, setIconName] = useState<keyof typeof Ionicons.glyphMap>("folder-outline");
+  const [accentColor, setAccentColor] = useState("#2563EB");
+  const [nameError, setNameError] = useState<string | undefined>(undefined);
 
   const handleCreate = () => {
     const trimmedName = name.trim();
-    if (!trimmedName) {
+    const error = validateCollectionName(
+      trimmedName,
+      collections.map((c) => c.name),
+    );
+    setNameError(error);
+    if (error) {
       Toast.show({
         type: "error",
-        text1: "Name Required",
-        text2: "Please enter a title for your new collection.",
+        text1: "Invalid Collection Name",
+        text2: error,
       });
       return;
     }
@@ -40,7 +69,7 @@ const CreateCollectionModal = ({ visible, onClose }: CreateCollectionModalProps)
     const newCollection = {
       id: `col-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
       name: trimmedName,
-      emoji: emoji || "📁",
+      emoji: iconName,
       accentColor,
       count: 0,
     };
@@ -50,92 +79,115 @@ const CreateCollectionModal = ({ visible, onClose }: CreateCollectionModalProps)
     Toast.show({
       type: "success",
       text1: "Collection Created",
-      text2: `"${trimmedName}" is now ready in your workspace.`,
+      text2: `"${trimmedName}" added to your workspace.`,
     });
 
-    // Reset fields & close
     setName("");
-    setEmoji("📁");
-    setAccentColor("#6366F1");
+    setIconName("folder-outline");
+    setAccentColor("#2563EB");
+    setNameError(undefined);
     onClose();
   };
 
   const handleClose = () => {
     setName("");
-    setEmoji("📁");
-    setAccentColor("#6366F1");
+    setIconName("folder-outline");
+    setAccentColor("#2563EB");
+    setNameError(undefined);
     onClose();
   };
 
   return (
-    <Modal animationType="fade" transparent visible={visible} onRequestClose={handleClose}>
-      <View className="flex-1 items-center justify-center bg-black/75 px-5">
-        <View className="w-full max-w-sm rounded-3xl border border-orbi-border bg-orbi-card p-6 shadow-2xl shadow-purple-950/40">
+    <Modal animationType="slide" transparent visible={visible} onRequestClose={handleClose}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        className="flex-1 justify-end bg-zinc-950/35"
+      >
+        <View className="rounded-t-3xl border-t border-orbi-border bg-orbi-card px-5 pb-8 pt-3">
+          {/* Drag Handle */}
+          <View className="mb-4 items-center">
+            <View className="h-1 w-10 rounded-full bg-stone-300" />
+          </View>
+
           {/* Header */}
           <View className="mb-5 flex-row items-center justify-between">
-            <View>
-              <Text className="text-lg font-bold text-white">New Collection</Text>
-              <Text className="mt-0.5 text-xs text-slate-400">
-                Organize thoughts and memories
-              </Text>
+            <View className="flex-1 pr-2">
+              <AppText className="text-2xl font-bold text-zinc-900">New Collection</AppText>
+              <AppText className="mt-0.5 text-sm text-slate-500">
+                Group related notes, links, and files
+              </AppText>
             </View>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Close modal"
               onPress={handleClose}
-              className="h-8 w-8 items-center justify-center rounded-full bg-slate-800 active:bg-slate-700"
+              className="h-10 w-10 items-center justify-center rounded-full border border-orbi-border bg-orbi-bg active:bg-orbi-cardHover"
             >
-              <Text className="text-sm font-bold text-slate-400">✕</Text>
+              <Ionicons name="close" size={19} color="#475569" />
             </Pressable>
           </View>
 
-          {/* Live Preview Badge */}
-          <View className="mb-5 items-center justify-center">
+          {/* Preview Row */}
+          <View className="mb-5 flex-row items-center gap-3 rounded-2xl border border-orbi-border bg-orbi-bg p-3.5">
             <View
-              style={{ backgroundColor: `${accentColor}25`, borderColor: `${accentColor}60` }}
-              className="h-16 w-16 items-center justify-center rounded-2xl border"
+              style={{ backgroundColor: `${accentColor}1A`, borderColor: `${accentColor}4D` }}
+              className="h-11 w-11 items-center justify-center rounded-xl border"
             >
-              <Text className="text-3xl">{emoji}</Text>
+              <Ionicons name={iconName} size={21} color={accentColor} />
             </View>
-            <Text className="mt-2 text-sm font-semibold text-white">
-              {name.trim() || "Collection Name"}
-            </Text>
+            <View className="flex-1">
+              <AppText className="text-base font-bold text-zinc-900">
+                {name.trim() || "Collection Name"}
+              </AppText>
+              <AppText className="text-sm text-slate-500">0 items</AppText>
+            </View>
           </View>
 
           {/* Name Input */}
           <View className="mb-4">
-            <Text className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Collection Name
-            </Text>
+            <AppText className="mb-1.5 text-sm font-bold text-zinc-800">Name</AppText>
             <TextInput
               placeholder="e.g. Design Systems, Travel Plans"
-              placeholderTextColor="#64748B"
+              placeholderTextColor="#94A3B8"
               value={name}
-              onChangeText={setName}
+              onChangeText={(text) => {
+                setName(text);
+                if (nameError) setNameError(undefined);
+              }}
               maxLength={30}
-              className="rounded-xl border border-orbi-border bg-orbi-bg px-3.5 py-2.5 text-sm font-medium text-white"
+              accessibilityLabel="Collection name"
+              className={`rounded-2xl border bg-orbi-bg px-3.5 py-3 text-base text-zinc-900 ${
+                nameError ? "border-rose-500" : "border-orbi-border"
+              }`}
             />
+            {nameError ? (
+              <AppText className="mt-1.5 text-sm text-rose-600">{nameError}</AppText>
+            ) : null}
           </View>
 
-          {/* Emoji Selection */}
+          {/* Icon Selection */}
           <View className="mb-4">
-            <Text className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Pick Icon
-            </Text>
+            <AppText className="mb-2 text-sm font-bold text-zinc-800">Icon</AppText>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
-              {PRESET_EMOJIS.map((item) => {
-                const selected = emoji === item;
+              {PRESET_ICONS.map((item) => {
+                const selected = iconName === item;
                 return (
                   <Pressable
                     key={item}
-                    onPress={() => setEmoji(item)}
-                    className={`mr-2 h-9 w-9 items-center justify-center rounded-xl border ${
+                    accessibilityRole="button"
+                    accessibilityLabel={`Select ${item} icon`}
+                    onPress={() => setIconName(item)}
+                    className={`mr-2 h-10 w-10 items-center justify-center rounded-xl border ${
                       selected
-                        ? "border-orbi-primary bg-orbi-primary/30"
-                        : "border-orbi-border bg-orbi-bg active:bg-slate-800"
+                        ? "border-orbi-primary bg-blue-50"
+                        : "border-orbi-border bg-orbi-bg active:bg-orbi-cardHover"
                     }`}
                   >
-                    <Text className="text-base">{item}</Text>
+                    <Ionicons
+                      name={item}
+                      size={18}
+                      color={selected ? accentColor : "#64748B"}
+                    />
                   </Pressable>
                 );
               })}
@@ -144,22 +196,22 @@ const CreateCollectionModal = ({ visible, onClose }: CreateCollectionModalProps)
 
           {/* Color Selection */}
           <View className="mb-6">
-            <Text className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Theme Color
-            </Text>
+            <AppText className="mb-2 text-sm font-bold text-zinc-800">Accent color</AppText>
             <View className="flex-row justify-between">
               {PRESET_COLORS.map((c) => {
                 const selected = accentColor === c.hex;
                 return (
                   <Pressable
                     key={c.hex}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Select ${c.label} color`}
                     onPress={() => setAccentColor(c.hex)}
                     style={{ backgroundColor: c.hex }}
-                    className={`h-7 w-7 rounded-full items-center justify-center ${
-                      selected ? "border-2 border-white" : ""
+                    className={`h-8 w-8 items-center justify-center rounded-full ${
+                      selected ? "border-2 border-zinc-900" : ""
                     }`}
                   >
-                    {selected && <View className="h-2 w-2 rounded-full bg-white" />}
+                    {selected && <View className="h-2.5 w-2.5 rounded-full bg-white" />}
                   </Pressable>
                 );
               })}
@@ -171,21 +223,25 @@ const CreateCollectionModal = ({ visible, onClose }: CreateCollectionModalProps)
             <Pressable
               accessibilityRole="button"
               onPress={handleClose}
-              className="flex-1 items-center justify-center rounded-xl border border-orbi-border bg-orbi-bg py-3 active:bg-slate-800"
+              className="flex-1 items-center justify-center rounded-full border border-orbi-border bg-orbi-bg py-3.5 active:bg-orbi-cardHover"
             >
-              <Text className="text-xs font-semibold text-slate-300">Cancel</Text>
+              <AppText className="w-full text-center text-base font-bold text-slate-700">
+                Cancel
+              </AppText>
             </Pressable>
 
             <Pressable
               accessibilityRole="button"
               onPress={handleCreate}
-              className="flex-1 items-center justify-center rounded-xl bg-orbi-primary py-3 active:bg-orbi-primary/80 shadow-md shadow-indigo-600/30"
+              className="flex-1 items-center justify-center rounded-full bg-orbi-primary py-3.5 active:bg-orbi-primaryDark"
             >
-              <Text className="text-xs font-bold text-white">Create</Text>
+              <AppText className="w-full text-center text-base font-bold text-white">
+                Create
+              </AppText>
             </Pressable>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };

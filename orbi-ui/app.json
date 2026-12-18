@@ -42,8 +42,9 @@
       [
         "expo-media-library",
         {
-          "photosPermission": "Allow ORBI to access photos you choose to save.",
-          "savePhotosPermission": "Allow ORBI to save images you choose to your device."
+          "photosPermission": "Allow ORBI to access photos and videos you choose to organize.",
+          "savePhotosPermission": "Allow ORBI to save images you choose to your device.",
+          "granularPermissions": ["photo", "video", "audio"]
         }
       ]
     ]

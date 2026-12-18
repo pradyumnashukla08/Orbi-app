@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { router } from "expo-router";
 import Toast from "react-native-toast-message";
+import { Ionicons } from "@expo/vector-icons";
+import AppText from "./AppText";
 import api from "../../config/api";
 import clientCatchError from "../../config/clientCatchError";
 import { useUserStore } from "../../stores/user/useUserStore";
@@ -82,7 +84,7 @@ const GoogleLogin = ({ redirectPath }: GoogleLoginProps) => {
 
     const clientId = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
     if (!clientId || clientId.startsWith("xxxx")) {
-      setGisError("Google Sign-In needs a real EXPO_PUBLIC_GOOGLE_CLIENT_ID in .env.");
+      setGisError("Google Sign-In is disabled until EXPO_PUBLIC_GOOGLE_CLIENT_ID is set.");
       return;
     }
 
@@ -163,11 +165,12 @@ const GoogleLogin = ({ redirectPath }: GoogleLoginProps) => {
         accessibilityLabel="Continue with Google"
         onPress={signIn}
         disabled={isLoading}
-        className={`rounded-2xl border border-orbi-border bg-orbi-card px-4 py-3.5 active:bg-orbi-cardHover ${isLoading ? "opacity-50" : ""}`}
+        className={`flex-row items-center justify-center gap-2.5 rounded-full border border-orbi-border bg-orbi-card px-4 py-3.5 active:bg-orbi-cardHover ${isLoading ? "opacity-50" : ""}`}
       >
-        <Text className="text-center text-sm font-semibold text-white">
-          {isLoading ? "Signing in with Google…" : "Continue with Google"}
-        </Text>
+        <Ionicons name="logo-google" size={18} color="#18181B" />
+        <AppText className="text-base font-bold text-zinc-900">
+          {isLoading ? "Signing in with Google…" : "Continue with Google\u2002"}
+        </AppText>
       </Pressable>
     );
   }
@@ -175,10 +178,10 @@ const GoogleLogin = ({ redirectPath }: GoogleLoginProps) => {
   return (
     <View className="items-center" accessibilityLabel="Continue with Google">
       {isLoading && (
-        <Text className="mb-2 text-xs font-semibold text-slate-400">Signing in with Google…</Text>
+        <AppText className="mb-2 text-xs font-semibold text-slate-600">Signing in with Google…</AppText>
       )}
       {gisError ? (
-        <Text className="text-xs font-semibold text-red-400">{gisError}</Text>
+        <AppText className="text-center text-xs text-slate-500">{gisError}</AppText>
       ) : (
         <View
           nativeID="googleBtn"

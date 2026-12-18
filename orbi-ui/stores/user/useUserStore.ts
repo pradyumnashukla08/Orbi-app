@@ -20,6 +20,7 @@ export type PendingUpload = {
   size: number;
   status: UploadStatus;
   remoteId?: string;
+  mediaUrl?: string;
   jobId?: string;
   jobStatus?: JobStatus;
   attempts: number;
@@ -35,6 +36,9 @@ export type BrainItem = {
   timestamp: string;
   collection: string;
   tags: string[];
+  localUri?: string;
+  mediaUrl?: string;
+  mimeType?: string;
   remoteId?: string;
   uploadStatus?: UploadStatus;
   jobId?: string;
@@ -84,6 +88,10 @@ export type UserState = {
   setUserProfile: (name: string, email: string) => void;
   editItem: (updatedItem: BrainItem) => void;
   deleteItem: (id: string) => void;
+  deleteByRemoteId: (
+    remoteId: string,
+    fallback?: { title?: string; collection?: string }
+  ) => void;
   addCollection: (newCollection: Collection) => void;
   updateItemByJobId: (jobId: string, patch: Partial<Pick<BrainItem, "jobStatus" | "jobError" | "remoteId" | "snippet">>) => void;
 };
@@ -145,6 +153,58 @@ const INITIAL_COLLECTIONS: Collection[] = [
   { id: "col-6", name: "Travel", count: 61, emoji: "✈️", accentColor: "#06b6d4" },
   { id: "col-7", name: "Screenshots", count: 0, emoji: "📸", accentColor: "#818cf8" },
 ];
+
+const decrementCollectionCounts = (
+  collections: Collection[],
+  removedItems: BrainItem[]
+): Collection[] => {
+  if (removedItems.length === 0) return collections;
+  const countsByCollection = new Map<string, number>();
+  for (const item of removedItems) {
+    const key = item.collection.toLowerCase();
+    countsByCollection.set(key, (countsByCollection.get(key) ?? 0) + 1);
+  }
+  return collections.map((col) => {
+    const decrement = countsByCollection.get(col.name.toLowerCase()) ?? 0;
+    return decrement > 0
+      ? { ...col, count: Math.max(0, col.count - decrement) }
+      : col;
+  });
+};
+
+const removeMemoryState = (
+  state: UserState,
+  shouldRemoveItem: (item: BrainItem) => boolean,
+  remoteId?: string,
+  extraItemId?: string
+): Pick<UserState, "items" | "outbox" | "collections"> => {
+  const removedItems = state.items.filter(shouldRemoveItem);
+  const removedItemIds = new Set(removedItems.map((it) => it.id));
+  if (extraItemId) {
+    removedItemIds.add(extraItemId);
+  }
+
+  const remoteIds = new Set<string>();
+  if (remoteId) {
+    remoteIds.add(remoteId);
+  }
+  for (const item of removedItems) {
+    if (item.remoteId) {
+      remoteIds.add(item.remoteId);
+    }
+  }
+
+  return {
+    items: state.items.filter((it) => !removedItemIds.has(it.id)),
+    outbox: state.outbox.filter(
+      (entry) =>
+        !removedItemIds.has(entry.itemId) &&
+        !remoteIds.has(entry.localId) &&
+        (!entry.remoteId || !remoteIds.has(entry.remoteId))
+    ),
+    collections: decrementCollectionCounts(state.collections, removedItems),
+  };
+};
 
 const emptyAccount = { items: [], collections: INITIAL_COLLECTIONS.map(c => ({...c, count: 0})), recentSearches: [], plan: "Free", aiProcessedCount: 0 };
 
@@ -244,18 +304,27 @@ export const useUserStore = create<UserState>()(
             entry.localId === localId ? { ...entry, ...patch } : entry
           );
           const updated = outbox.find((entry) => entry.localId === localId);
-          const items =
-            updated && (patch.status !== undefined || patch.remoteId !== undefined)
-              ? state.items.map((item) =>
-                  item.id === updated.itemId
-                    ? {
-                        ...item,
-                        uploadStatus: updated.status,
-                        remoteId: updated.remoteId ?? item.remoteId,
-                      }
-                    : item
-                )
-              : state.items;
+          const shouldSyncItem =
+            updated &&
+            (patch.status !== undefined ||
+              patch.remoteId !== undefined ||
+              patch.mediaUrl !== undefined ||
+              patch.jobId !== undefined ||
+              patch.jobStatus !== undefined);
+          const items = shouldSyncItem
+            ? state.items.map((item) =>
+                item.id === updated.itemId
+                  ? {
+                      ...item,
+                      uploadStatus: updated.status,
+                      remoteId: updated.remoteId ?? item.remoteId,
+                      mediaUrl: updated.mediaUrl ?? item.mediaUrl,
+                      jobId: updated.jobId ?? item.jobId,
+                      jobStatus: updated.jobStatus ?? item.jobStatus,
+                    }
+                  : item
+              )
+            : state.items;
 
           return { outbox, items };
         }),
@@ -301,17 +370,46 @@ export const useUserStore = create<UserState>()(
 
       deleteItem: (id: string) =>
         set((state) => {
-          const removedItem = state.items.find((it) => it.id === id);
-          return {
-            items: state.items.filter((it) => it.id !== id),
-            collections: removedItem
-              ? state.collections.map((col) =>
-                  col.name.toLowerCase() === removedItem.collection.toLowerCase()
-                    ? { ...col, count: Math.max(0, col.count - 1) }
-                    : col
-                )
-              : state.collections,
-          };
+          const targetItem = state.items.find((it) => it.id === id);
+          const targetRemoteId =
+            targetItem?.remoteId ?? (id.startsWith("remote-") ? id.slice(7) : undefined);
+          return removeMemoryState(
+            state,
+            (it) =>
+              it.id === id ||
+              Boolean(
+                targetRemoteId &&
+                  (it.remoteId === targetRemoteId ||
+                    it.id === targetRemoteId ||
+                    it.id === `remote-${targetRemoteId}`)
+              ),
+            targetRemoteId,
+            id
+          );
+        }),
+
+      deleteByRemoteId: (
+        remoteId: string,
+        fallback?: { title?: string; collection?: string }
+      ) =>
+        set((state) => {
+          const normalizedTitle = fallback?.title?.trim().toLowerCase();
+          const normalizedCollection = fallback?.collection?.trim().toLowerCase();
+          return removeMemoryState(
+            state,
+            (it) =>
+              it.remoteId === remoteId ||
+              it.id === remoteId ||
+              it.id === `remote-${remoteId}` ||
+              Boolean(
+                normalizedTitle &&
+                  normalizedCollection &&
+                  !it.remoteId &&
+                  it.collection.toLowerCase() === normalizedCollection &&
+                  it.title.trim().toLowerCase() === normalizedTitle
+              ),
+            remoteId
+          );
         }),
 
       // New action for adding a collection

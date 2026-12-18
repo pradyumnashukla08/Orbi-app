@@ -1,4 +1,4 @@
-﻿import { isAxiosError } from "axios";
+import { isAxiosError } from "axios";
 import { Platform } from "react-native";
 import api from "../config/api";
 import clientCatchError from "../config/clientCatchError";
@@ -15,12 +15,13 @@ type UploadResponse = {
     id?: string;
     jobId?: string;
     status?: string;
-    file?: { id?: string };
+    file?: { id?: string; url?: string };
   };
 };
 
 type UploadResult = {
   remoteId?: string;
+  mediaUrl?: string;
   jobId?: string;
   jobStatus?: JobStatus;
 };
@@ -29,12 +30,6 @@ const toJobStatus = (value: unknown): JobStatus =>
   typeof value === "string" && JOB_STATUSES.includes(value as JobStatus)
     ? (value as JobStatus)
     : "QUEUED";
-
-const isNetworkLikeError = (error: unknown): boolean => {
-  if (!isAxiosError(error)) return false;
-  if (!error.response) return true;
-  return (error.response.status ?? 0) >= 500;
-};
 
 const formatValidationDetails = (details: unknown): string | undefined => {
   if (!Array.isArray(details)) return undefined;
@@ -129,6 +124,7 @@ const uploadOne = async (upload: PendingUpload): Promise<UploadResult> => {
   const data = response.data?.data;
   return {
     remoteId: data?.file?.id ?? data?.id,
+    mediaUrl: data?.file?.url,
     jobId: data?.jobId,
     jobStatus: toJobStatus(data?.status),
   };
@@ -195,6 +191,7 @@ export const syncOutbox = async (localIds?: string[]): Promise<void> => {
           useUserStore.getState().updateUpload(current.localId, {
             status: "uploaded",
             remoteId: result.remoteId,
+            mediaUrl: result.mediaUrl,
             jobId: result.jobId,
             jobStatus: result.jobStatus,
             attempts: current.attempts + 1,

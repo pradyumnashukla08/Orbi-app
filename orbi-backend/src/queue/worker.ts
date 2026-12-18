@@ -1,8 +1,16 @@
-﻿import type { ConsumeMessage, Channel } from "amqplib";
+import type { ConsumeMessage, Channel } from "amqplib";
 import { env } from "../config/env.js";
-import { getRabbitChannel, getReadyRabbitChannel, isRabbitChannelReady } from "./rabbitmq.js";
-import { parseRetryDelays } from "./publisher.js";
+import { getRabbitChannel, getReadyRabbitChannel, isRabbitChannelReady, rabbitConfig } from "./rabbitmq.js";
 import { redisSetNx } from "./redis.js";
+
+const parseRetryDelays = (): number[] => {
+  const raw = process.env.QUEUE_RETRY_DELAYS_MS || "5000,30000,120000";
+  const parsed = raw
+    .split(",")
+    .map((part) => Number(part.trim()))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  return parsed.length > 0 ? parsed : [5000, 30000, 120000];
+};
 import { processFileById } from "../modules/processing/processing.service.js";
 import { Job } from "../modules/jobs/job.model.js";
 import type { CaptureJobMessage } from "../modules/jobs/job.service.js";
@@ -32,7 +40,7 @@ const delayPublish = async (routingKey: string, payload: CaptureJobMessage, dela
   const q = `delay.${delayMs}.${routingKey}`;
   await ch.assertQueue(q, {
     durable: true,
-    deadLetterExchange: env.RABBITMQ_EXCHANGE,
+    deadLetterExchange: rabbitConfig.exchange,
     deadLetterRoutingKey: routingKey,
     messageTtl: delayMs,
     expires: delayMs * 2 + 60000,
@@ -56,7 +64,7 @@ export async function startQueueWorker(): Promise<boolean> {
     if (!ch || state.stopping) return false;
     if (state.started && isRabbitChannelReady()) return true;
 
-    const { consumerTag } = await ch.consume(env.RABBITMQ_QUEUE, async (msg: ConsumeMessage | null) => {
+    const { consumerTag } = await ch.consume(rabbitConfig.queue, async (msg: ConsumeMessage | null) => {
       if (!msg || state.stopping) return;
       try {
         await handleMessage(msg, ch);

@@ -52,7 +52,9 @@ export const queueCaptureJob = async (input: Omit<CaptureJobMessage, "jobId" | "
 export const getJob = asyncHandler(async (req: Request, res: Response) => {
   if (!req.auth) throw ApiError.unauthorized("Authentication required");
   const { jobId } = req.params;
-  if (typeof jobId !== "string" || !jobId) throw ApiError.notFound();
+  if (typeof jobId !== "string" || !/^[A-Za-z0-9_-]{4,120}$/.test(jobId)) {
+    throw ApiError.badRequest("Invalid job ID");
+  }
   const job = await Job.findOne({ jobId, userId: req.auth.userId });
   if (!job) {
     // Backward compat: allow fileId lookup

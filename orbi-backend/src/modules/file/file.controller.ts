@@ -1,5 +1,6 @@
-﻿import jwt from "jsonwebtoken";
+import jwt from "jsonwebtoken";
 import { randomUUID } from "node:crypto";
+import path from "node:path";
 import { isObjectIdOrHexString } from "mongoose";
 import type { Request, Response } from "express";
 import { env } from "../../config/env.js";
@@ -19,6 +20,18 @@ import {
 import type { CreateFileBody, UploadFieldsBody } from "./file.validation.js";
 import { listFilesQuerySchema } from "./file.validation.js";
 import { queueCaptureJob } from "../jobs/job.service.js";
+
+const PREVIEWABLE_IMAGE_MIMES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/heic",
+  "image/heif",
+  "image/bmp",
+  "image/avif",
+]);
 
 const getPublicBaseUrl = (req: Request): string => {
   const host = req.get("host");
@@ -150,8 +163,12 @@ const safeAttachmentName = (title: string, mimeType: string): string => {
 export const getContent = asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params;
   if (typeof id !== "string" || !isObjectIdOrHexString(id)) throw ApiError.notFound();
+  const rawTicket = req.query.ticket;
+  if (typeof rawTicket !== "string" || !rawTicket) {
+    throw ApiError.unauthorized();
+  }
   try {
-    const ticket = jwt.verify(String(req.query.ticket ?? ""), env.HASH_SECRET, { audience: "upload-content", algorithms: ["HS256"] });
+    const ticket = jwt.verify(rawTicket, env.HASH_SECRET, { audience: "upload-content", algorithms: ["HS256"] });
     if (typeof ticket === "string" || ticket.sub !== id) throw new Error();
   } catch {
     throw ApiError.unauthorized();
@@ -160,12 +177,30 @@ export const getContent = asyncHandler(async (req: Request, res: Response) => {
   if (!file) throw ApiError.notFound();
   res.set("Cache-Control", "private, no-store");
   res.set("Cross-Origin-Resource-Policy", "cross-origin");
-  const preview = ["image/jpeg", "image/png", "image/webp"].includes(file.mimeType);
-  res.type(preview ? file.mimeType : "application/octet-stream");
+  res.set("X-Content-Type-Options", "nosniff");
+  const normalizedMime = file.mimeType.split(";")[0]?.trim().toLowerCase() ?? "application/octet-stream";
+  const preview = PREVIEWABLE_IMAGE_MIMES.has(normalizedMime);
+  res.type(preview ? normalizedMime : "application/octet-stream");
   if (!preview) {
-    res.set("Content-Disposition", `attachment; filename="${safeAttachmentName(file.title, file.mimeType)}"`);
+    res.set("Content-Disposition", `attachment; filename="${safeAttachmentName(file.title, normalizedMime)}"`);
   }
-  if (file.filename) return res.sendFile(file.filename, { root: filesDir, cacheControl: false });
-  if (!file.dataUrl) throw ApiError.notFound();
-  return res.send(Buffer.from(file.dataUrl.slice(file.dataUrl.indexOf(",") + 1), "base64"));
+  const sendDataUrlFallback = () => {
+    if (!file.dataUrl) return false;
+    res.send(Buffer.from(file.dataUrl.slice(file.dataUrl.indexOf(",") + 1), "base64"));
+    return true;
+  };
+  if (file.filename) {
+    const safeFilename = path.basename(file.filename);
+    if (!safeFilename || safeFilename !== file.filename) {
+      throw ApiError.notFound();
+    }
+    res.sendFile(safeFilename, { root: filesDir, cacheControl: false }, (err) => {
+      if (!err || res.headersSent) return;
+      if (!sendDataUrlFallback()) {
+        res.status(404).json({ success: false, message: "File content not found" });
+      }
+    });
+    return;
+  }
+  if (!sendDataUrlFallback()) throw ApiError.notFound();
 });

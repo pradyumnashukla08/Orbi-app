@@ -28,3 +28,45 @@ export const authRateLimiter = rateLimit({
   skip: () => env.NODE_ENV === 'test',
   handler: tooManyRequests,
 });
+
+export const assistantRateLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  keyGenerator: (req) => (req.auth?.userId ? `user:${req.auth.userId}` : req.ip ?? 'anon'),
+  validate: { keyGeneratorIpFallback: false },
+  skip: () => env.NODE_ENV === 'test',
+  handler: tooManyRequests,
+});
+
+export const searchRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 60,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  keyGenerator: (req) => (req.auth?.userId ? `user:${req.auth.userId}` : req.ip ?? 'anon'),
+  validate: { keyGeneratorIpFallback: false },
+  skip: () => env.NODE_ENV === 'test',
+  handler: tooManyRequests,
+});
+
+export const deviceSyncRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  keyGenerator: (req) => (req.auth?.userId ? `user:${req.auth.userId}` : req.ip ?? 'anon'),
+  validate: { keyGeneratorIpFallback: false },
+  skip: () => env.NODE_ENV === 'test',
+  handler: tooManyRequests,
+});
+
+export const contentRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 120,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  skip: () => env.NODE_ENV === 'test',
+  handler: tooManyRequests,
+});

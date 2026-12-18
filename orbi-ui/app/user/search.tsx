@@ -1,14 +1,22 @@
 import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import AppText from "../../components/common/AppText";
+import OrbiMark from "../../components/common/OrbiMark";
 import SearchBar from "../../components/common/SearchBar";
 import RecentItemCard from "../../components/user/RecentItemCard";
+import FilePreviewModal, {
+  brainItemToPreviewFile,
+} from "../../components/user/FilePreviewModal";
 import MemoryDetailModal from "../../components/user/MemoryDetailModal";
+import VoiceAssistantModal from "../../components/user/VoiceAssistantModal";
 import api from "../../config/api";
 import clientCatchError from "../../config/clientCatchError";
 import { useUserStore } from "../../stores/user/useUserStore";
+import { useDeviceFilesStore } from "../../stores/user/useDeviceFilesStore";
 import type { BrainItem, CaptureType } from "../../stores/user/useUserStore";
-import type { SavedFile, SearchResponse } from "../../types/file";
+import type { DeviceFileItem, SavedFile, SearchResponse } from "../../types/file";
 
 const FILTER_TABS: { key: "all" | CaptureType; label: string }[] = [
   { key: "all", label: "All" },
@@ -37,10 +45,29 @@ const toBrainItem = (file: SavedFile): BrainItem => {
     timestamp: new Date(file.createdAt).toLocaleDateString(),
     collection: file.collection,
     tags: file.tags.length > 0 ? file.tags : ["search"],
+    mediaUrl: file.url,
+    mimeType: file.mimeType,
     remoteId: file.id,
     uploadStatus: "uploaded",
   };
 };
+
+const deviceFileToBrainItem = (file: DeviceFileItem): BrainItem => ({
+  id: file.deviceFileId,
+  title: file.name,
+  type:
+    file.category === "image"
+      ? "image"
+      : file.category === "audio"
+        ? "voice"
+        : "file",
+  snippet: `On phone • ${file.folderPath}`,
+  timestamp: new Date(file.modifiedAt).toLocaleDateString(),
+  collection: file.folderPath,
+  tags: ["phone", file.category],
+  localUri: file.uri,
+  mimeType: file.mimeType,
+});
 
 const AISearch = () => {
   const {
@@ -53,12 +80,26 @@ const AISearch = () => {
     clearRecentSearches,
     accessToken,
   } = useUserStore();
+  const deviceFiles = useDeviceFilesStore((state) => state.files);
 
   const [aiAnswer, setAiAnswer] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<BrainItem | null>(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
+  const [previewFile, setPreviewFile] = useState<SavedFile | null>(null);
   const [remoteResults, setRemoteResults] = useState<BrainItem[]>([]);
+
+  const openMemory = (item: BrainItem) => {
+    const preview = brainItemToPreviewFile(item);
+    if (preview) {
+      setPreviewFile(preview);
+      return;
+    }
+    setSelectedItem(item);
+    setDetailModalVisible(true);
+  };
   const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [voiceModalVisible, setVoiceModalVisible] = useState(false);
 
   const filteredItems = items.filter((item) => {
     const matchesFilter = activeFilter === "all" || item.type === activeFilter;
@@ -71,17 +112,67 @@ const AISearch = () => {
     return matchesFilter && matchesQuery;
   });
 
-  const displayedItems = remoteResults.length > 0 ? remoteResults : filteredItems;
+  const filteredRemoteResults = remoteResults.filter(
+    (item) => activeFilter === "all" || item.type === activeFilter
+  );
+  const matchingDeviceItems =
+    searchQuery.trim().length > 0
+      ? deviceFiles
+          .filter((file) => {
+            const mappedType: CaptureType =
+              file.category === "image"
+                ? "image"
+                : file.category === "audio"
+                  ? "voice"
+                  : "file";
+            const matchesFilter = activeFilter === "all" || mappedType === activeFilter;
+            const q = searchQuery.trim().toLowerCase();
+            return (
+              matchesFilter &&
+              (file.name.toLowerCase().includes(q) ||
+                file.folderPath.toLowerCase().includes(q) ||
+                file.category.toLowerCase().includes(q))
+            );
+          })
+          .slice(0, 15)
+          .map(deviceFileToBrainItem)
+      : [];
+  const displayedItems = [
+    ...(remoteResults.length > 0 ? filteredRemoteResults : filteredItems),
+    ...matchingDeviceItems,
+  ];
 
-  const handleSearchSubmit = async () => {
-    const term = searchQuery.trim();
-    if (term.length === 0) return;
+  const runSearch = async (queryText: string) => {
+    const term = queryText.trim();
+    if (term.length === 0) {
+      setSearchError("Enter a keyword or question to search.");
+      return;
+    }
+    setSearchError(null);
+
+    if (!accessToken) {
+      const localMatches = items.filter((item) => {
+        const matchesFilter = activeFilter === "all" || item.type === activeFilter;
+        const matchesQuery =
+          item.title.toLowerCase().includes(term.toLowerCase()) ||
+          item.snippet.toLowerCase().includes(term.toLowerCase()) ||
+          item.collection.toLowerCase().includes(term.toLowerCase());
+        return matchesFilter && matchesQuery;
+      });
+      setRemoteResults([]);
+      setAiAnswer(
+        localMatches.length > 0
+          ? `Found ${localMatches.length} matching local item${localMatches.length === 1 ? "" : "s"} for "${term}".`
+          : `No local matches for "${term}". Sign in to search cloud-indexed memories.`
+      );
+      return;
+    }
 
     setIsSearching(true);
     try {
       const response = await api.get<SearchResponse>("/search", {
         params: { q: term },
-        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+        headers: { Authorization: `Bearer ${accessToken}` },
       });
       const mapped = response.data.data.files.map(toBrainItem);
       setRemoteResults(mapped);
@@ -97,13 +188,14 @@ const AISearch = () => {
     }
   };
 
+  const handleSearchSubmit = async () => {
+    await runSearch(searchQuery);
+  };
+
   const handleSelectRecentSearch = (term: string) => {
     setSearchQuery(term);
-    setAiAnswer(
-      `Synthesized AI results for "${term}": Found ${
-        items.filter((i) => i.title.toLowerCase().includes(term.toLowerCase())).length
-      } matching documents across your second brain.`
-    );
+    setSearchError(null);
+    void runSearch(term);
   };
 
   return (
@@ -111,14 +203,18 @@ const AISearch = () => {
       <ScrollView
         contentContainerStyle={{ paddingBottom: 90 }}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         className="flex-1 px-5"
       >
         {/* Header */}
-        <View className="pb-3 pt-2">
-          <Text className="text-xl font-bold tracking-tight text-white">Find Anything</Text>
-          <Text className="mt-0.5 text-xs text-slate-400">
-            Natural language search across all your saved notes, links, and audio
-          </Text>
+        <View className="flex-row items-center gap-3 pb-3 pt-3">
+          <OrbiMark size="sm" />
+          <View className="flex-1">
+            <AppText className="text-2xl font-bold text-zinc-900">Ask Orbi</AppText>
+            <AppText className="mt-0.5 text-sm text-slate-500">
+              Search notes, links, files, and voice memos
+            </AppText>
+          </View>
         </View>
 
         {/* Search Input */}
@@ -128,11 +224,16 @@ const AISearch = () => {
             onChangeText={(text) => {
               setSearchQuery(text);
               setRemoteResults([]);
+              if (searchError) setSearchError(null);
               if (text.length === 0) setAiAnswer(null);
             }}
             onSubmit={handleSearchSubmit}
-            placeholder="e.g. 'that YouTube video about AI tools'"
+            onVoicePress={() => setVoiceModalVisible(true)}
+            placeholder="Ask anything in plain language..."
           />
+          {searchError ? (
+            <AppText className="mt-1.5 text-sm text-rose-600">{searchError}</AppText>
+          ) : null}
         </View>
 
         {/* Filter Pills */}
@@ -146,55 +247,55 @@ const AISearch = () => {
                   accessibilityLabel={`Filter by ${tab.label}`}
                   accessibilityRole="button"
                   onPress={() => setActiveFilter(tab.key)}
-                  className={`mr-2 rounded-xl border px-3.5 py-1.5 ${
+                  className={`mr-2 rounded-full border px-4 py-2 ${
                     active
                       ? "border-orbi-primary bg-orbi-primary"
                       : "border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
                   }`}
                 >
-                  <Text
-                    className={`text-xs font-semibold ${
-                      active ? "text-white" : "text-slate-400"
+                  <AppText
+                    className={`text-sm font-bold ${
+                      active ? "text-white" : "text-slate-600"
                     }`}
                   >
-                    {tab.label}
-                  </Text>
+                    {`\u2009${tab.label}\u2002`}
+                  </AppText>
                 </Pressable>
               );
             })}
           </ScrollView>
         </View>
 
-        {/* AI Instant Answer Card */}
+        {/* Answer / Summary Card */}
         {aiAnswer ? (
-          <View className="mb-5 rounded-2xl border border-orbi-glow/40 bg-gradient-to-b from-purple-950/40 to-orbi-card p-4">
-            <View className="mb-2 flex-row items-center gap-2">
-              <Text className="text-sm">✨</Text>
-              <Text className="text-xs font-bold uppercase tracking-wider text-orbi-glow">
-                AI Synthesis
-              </Text>
+          <View className="mb-5 rounded-2xl border border-blue-200 bg-blue-50/70 p-4">
+            <View className="mb-1.5 flex-row items-center gap-1.5">
+              <Ionicons name="sparkles" size={16} color="#2563EB" />
+              <AppText className="text-sm font-bold text-orbi-primary">Orbi Answer</AppText>
             </View>
-            <Text className="text-sm leading-relaxed text-slate-200">{aiAnswer}</Text>
+            <AppText className="text-base leading-6 text-zinc-800">{aiAnswer}</AppText>
           </View>
         ) : (
           <Pressable
-            accessibilityLabel="AI Search & Answers promo"
+            accessibilityLabel="Ask across saved items"
             accessibilityRole="button"
             onPress={handleSearchSubmit}
-            className="mb-5 flex-row items-center justify-between rounded-2xl border border-orbi-border bg-orbi-card p-4 active:border-orbi-primary/40"
+            className="mb-5 flex-row items-center justify-between rounded-2xl border border-orbi-border bg-orbi-card p-4 active:bg-orbi-cardHover"
           >
-            <View className="flex-row items-center gap-3">
-              <View className="h-10 w-10 items-center justify-center rounded-xl bg-purple-950 border border-purple-800/60">
-                <Text className="text-base">✨</Text>
+            <View className="flex-1 flex-row items-center gap-3 pr-2">
+              <View className="h-10 w-10 items-center justify-center rounded-full border border-blue-100 bg-blue-50">
+                <Ionicons name="sparkles-outline" size={19} color="#2563EB" />
               </View>
-              <View>
-                <Text className="text-sm font-bold text-white">AI Search & Answers</Text>
-                <Text className="text-xs text-slate-400">
-                  Get instant answers from your saved content
-                </Text>
+              <View className="flex-1">
+                <AppText className="text-base font-bold text-zinc-900">
+                  Instant answers
+                </AppText>
+                <AppText className="mt-0.5 text-sm text-slate-500">
+                  Query across your saved memories
+                </AppText>
               </View>
             </View>
-            <Text className="text-slate-500">›</Text>
+            <Ionicons name="chevron-forward" size={17} color="#94A3B8" />
           </Pressable>
         )}
 
@@ -202,21 +303,23 @@ const AISearch = () => {
         {searchQuery.trim().length > 0 ? (
           <View>
             <View className="mb-3 flex-row items-center justify-between">
-              <Text className="text-sm font-bold text-white">
+              <AppText className="text-sm font-bold text-slate-500">
                 Results ({displayedItems.length})
-              </Text>
+              </AppText>
               {isSearching && (
-                <Text className="text-xs font-semibold text-orbi-glow">Searching…</Text>
+                <AppText className="text-sm font-bold text-orbi-primary">Searching…</AppText>
               )}
             </View>
+
             {displayedItems.length === 0 ? (
               <View className="items-center rounded-2xl border border-orbi-border bg-orbi-card p-8">
-                <Text className="text-sm font-semibold text-slate-400">
-                  {isSearching ? "Searching your vault…" : "No matching memories found"}
-                </Text>
-                <Text className="mt-1 text-xs text-slate-500">
-                  Try asking in broader terms or clear filter tags.
-                </Text>
+                <Ionicons name="search-outline" size={24} color="#94A3B8" />
+                <AppText className="mt-2.5 text-base font-bold text-zinc-800">
+                  {isSearching ? "Searching your vault…" : "No matching items"}
+                </AppText>
+                <AppText className="mt-1 text-center text-sm text-slate-500">
+                  Try broader keywords or clear active filters.
+                </AppText>
               </View>
             ) : (
               <View className="gap-2.5">
@@ -224,10 +327,7 @@ const AISearch = () => {
                   <RecentItemCard
                     key={item.id}
                     item={item}
-                    onPress={(item) => {
-                      setSelectedItem(item);
-                      setDetailModalVisible(true);
-                    }}
+                    onPress={openMemory}
                   />
                 ))}
               </View>
@@ -235,15 +335,20 @@ const AISearch = () => {
           </View>
         ) : (
           <View>
-            <View className="mb-3 flex-row items-center justify-between">
-              <Text className="text-sm font-bold text-white">Recent Searches</Text>
+            <View className="mb-2.5 flex-row items-center justify-between">
+              <AppText className="flex-1 text-sm font-bold text-slate-500">
+                Recent prompts & searches
+              </AppText>
               {recentSearches.length > 0 && (
                 <Pressable
                   accessibilityLabel="Clear recent searches"
                   accessibilityRole="button"
                   onPress={clearRecentSearches}
+                  className="min-w-[60px]"
                 >
-                  <Text className="text-xs font-semibold text-slate-400">Clear</Text>
+                  <AppText className="w-full text-right text-sm font-bold text-orbi-primary">
+                    Clear
+                  </AppText>
                 </Pressable>
               )}
             </View>
@@ -255,13 +360,15 @@ const AISearch = () => {
                   accessibilityLabel={`Search for ${search}`}
                   accessibilityRole="button"
                   onPress={() => handleSelectRecentSearch(search)}
-                  className="flex-row items-center justify-between rounded-xl border border-orbi-border/60 bg-orbi-card/80 px-4 py-3 active:bg-orbi-cardHover"
+                  className="flex-row items-center justify-between rounded-2xl border border-orbi-border bg-orbi-card px-4 py-3.5 active:bg-orbi-cardHover"
                 >
-                  <View className="flex-row items-center gap-3">
-                    <Text className="text-xs text-slate-500">🔍</Text>
-                    <Text className="text-sm font-medium text-slate-300">{search}</Text>
+                  <View className="flex-1 flex-row items-center gap-2.5 pr-2">
+                    <Ionicons name="time-outline" size={18} color="#64748B" />
+                    <AppText className="flex-1 text-base text-zinc-800">
+                      {search}
+                    </AppText>
                   </View>
-                  <Text className="text-xs text-slate-500">↗</Text>
+                  <Ionicons name="arrow-up-outline" size={16} color="#64748B" />
                 </Pressable>
               ))}
             </View>
@@ -269,11 +376,54 @@ const AISearch = () => {
         )}
       </ScrollView>
 
-      {/* Memory Detail & Edit/Delete Modal */}
+      <FilePreviewModal
+        visible={previewFile !== null}
+        file={previewFile}
+        onClose={() => setPreviewFile(null)}
+        onDeleted={(fileId) => {
+          setRemoteResults((prev) =>
+            prev.filter(
+              (item) =>
+                item.id !== fileId &&
+                item.remoteId !== fileId &&
+                item.id !== `remote-${fileId}`
+            )
+          );
+          setPreviewFile(null);
+        }}
+      />
+
       <MemoryDetailModal
         visible={detailModalVisible}
         item={selectedItem}
         onClose={() => setDetailModalVisible(false)}
+        onDeleted={(deleted) => {
+          const deletedRemoteId =
+            deleted.remoteId ??
+            (deleted.id.startsWith("remote-") ? deleted.id.slice(7) : undefined);
+          setRemoteResults((prev) =>
+            prev.filter(
+              (item) =>
+                item.id !== deleted.id &&
+                (!deletedRemoteId ||
+                  (item.remoteId !== deletedRemoteId &&
+                    item.id !== deletedRemoteId &&
+                    item.id !== `remote-${deletedRemoteId}`))
+            )
+          );
+        }}
+      />
+
+      <VoiceAssistantModal
+        visible={voiceModalVisible}
+        onClose={() => setVoiceModalVisible(false)}
+        onSelectItem={openMemory}
+        onApplyToSearch={(query, answer, results) => {
+          setSearchQuery(query);
+          setAiAnswer(answer);
+          setRemoteResults(results);
+          setSearchError(null);
+        }}
       />
     </SafeAreaView>
   );

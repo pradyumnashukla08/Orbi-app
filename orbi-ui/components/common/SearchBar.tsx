@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, TextInput, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import AppText from "./AppText";
 
 type SearchBarProps = {
   placeholder?: string;
@@ -13,7 +15,7 @@ type SearchBarProps = {
 };
 
 const SearchBar = ({
-  placeholder = "Ask Orbi anything...",
+  placeholder = "Search memories...",
   value = "",
   onChangeText,
   onSubmit,
@@ -30,25 +32,47 @@ const SearchBar = ({
         accessibilityLabel="Search input trigger"
         accessibilityRole="button"
         onPress={onPress}
-        className={`flex-row items-center justify-between rounded-2xl border border-orbi-border bg-orbi-card px-4 py-3.5 active:border-orbi-primary/50 ${className}`}
+        className={`flex-row items-center justify-between rounded-full border border-orbi-border bg-orbi-card px-4 py-3 active:bg-orbi-cardHover ${className}`}
       >
-        <View className="flex-row items-center gap-2.5">
-          <Text className="text-base text-orbi-primary">✦</Text>
-          <Text className="text-sm font-medium text-slate-400">{placeholder}</Text>
+        <View className="flex-1 flex-row items-center gap-2.5 pr-2">
+          <Ionicons name="sparkles-outline" size={18} color="#2563EB" />
+          <AppText className="flex-1 text-base font-normal text-slate-500">
+            {placeholder}
+          </AppText>
         </View>
-        <Text className="text-base text-slate-400">🎙️</Text>
+        {onVoicePress ? (
+          <Pressable
+            accessibilityLabel="Activate voice assistant"
+            accessibilityRole="button"
+            onPress={(event) => {
+              event.stopPropagation();
+              onVoicePress();
+            }}
+            className="h-9 w-9 items-center justify-center rounded-full border border-blue-200 bg-blue-50 active:bg-blue-100"
+          >
+            <Ionicons name="mic" size={17} color="#2563EB" />
+          </Pressable>
+        ) : (
+          <View className="h-8 w-8 items-center justify-center rounded-full border border-orbi-border bg-orbi-bg">
+            <Ionicons name="mic-outline" size={17} color="#475569" />
+          </View>
+        )}
       </Pressable>
     );
   }
 
   return (
     <View
-      className={`flex-row items-center justify-between rounded-2xl border bg-orbi-card px-4 py-2.5 ${
+      className={`flex-row items-center justify-between rounded-full border bg-orbi-card pl-4 pr-2.5 py-2.5 ${
         isFocused ? "border-orbi-primary" : "border-orbi-border"
       } ${className}`}
     >
-      <View className="flex-1 flex-row items-center gap-2.5">
-        <Text className="text-base text-orbi-primary">✦</Text>
+      <View className="flex-1 flex-row items-center gap-2.5 pr-2">
+        <Ionicons
+          name="search-outline"
+          size={19}
+          color={isFocused ? "#2563EB" : "#64748B"}
+        />
         <TextInput
           value={value}
           onChangeText={onChangeText}
@@ -56,22 +80,34 @@ const SearchBar = ({
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           placeholder={placeholder}
-          placeholderTextColor="#64748b"
+          placeholderTextColor="#94A3B8"
           returnKeyType="search"
           accessibilityLabel={placeholder}
-          className="flex-1 text-sm font-medium text-white"
+          className="flex-1 text-base font-normal text-zinc-900"
         />
       </View>
-      {onVoicePress ? (
-        <Pressable
-          accessibilityLabel="Voice search"
-          accessibilityRole="button"
-          onPress={onVoicePress}
-          className="p-1 active:opacity-70"
-        >
-          <Text className="text-base text-slate-400">🎙️</Text>
-        </Pressable>
-      ) : null}
+      <View className="flex-row items-center gap-1.5">
+        {onVoicePress ? (
+          <Pressable
+            accessibilityLabel="Voice search"
+            accessibilityRole="button"
+            onPress={onVoicePress}
+            className="h-8 w-8 items-center justify-center rounded-full bg-orbi-bg active:opacity-70"
+          >
+            <Ionicons name="mic-outline" size={18} color="#475569" />
+          </Pressable>
+        ) : null}
+        {onSubmit ? (
+          <Pressable
+            accessibilityLabel="Run search"
+            accessibilityRole="button"
+            onPress={onSubmit}
+            className="h-8 w-8 items-center justify-center rounded-full bg-orbi-primary active:bg-orbi-primaryDark"
+          >
+            <Ionicons name="arrow-up" size={16} color="#FFFFFF" />
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 };

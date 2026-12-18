@@ -1,37 +1,50 @@
 import { useState } from "react";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import * as MediaLibrary from "expo-media-library";
 import { requestRecordingPermissionsAsync } from "expo-audio";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import Toast from "react-native-toast-message";
+import { Ionicons } from "@expo/vector-icons";
+import AppText from "../components/common/AppText";
 import Button from "../components/common/Button";
+import { useDeviceFilesStore } from "../stores/user/useDeviceFilesStore";
+import {
+  pickAndGrantFolder,
+  requestMediaLibraryAccess,
+} from "../sync/deviceScanner";
 
-const TRUST_POINTS = [
+const TRUST_POINTS: {
+  id: string;
+  title: string;
+  subtitle: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}[] = [
   {
     id: "control",
     title: "Your data, your control",
     subtitle: "You decide what to save, index, and organize.",
-    icon: "🛡️",
+    icon: "shield-checkmark-outline",
   },
   {
     id: "security",
     title: "Stored securely",
     subtitle: "Protected with AES-256 end-to-end encryption.",
-    icon: "🔐",
+    icon: "lock-closed-outline",
   },
   {
     id: "private",
     title: "Used only for you",
     subtitle: "Never sold, mined, or shared with third parties.",
-    icon: "👤",
+    icon: "eye-off-outline",
   },
 ];
 
 const Permissions = () => {
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isGrantingFolder, setIsGrantingFolder] = useState<boolean>(false);
   const [permissionStatus, setPermissionStatus] = useState<"idle" | "granted" | "denied">("idle");
+  const { grantedFolders } = useDeviceFilesStore();
 
   const requestMediaPermissions = async () => {
     setIsLoading(true);
@@ -52,11 +65,8 @@ const Permissions = () => {
         } catch {
           photosGranted = false;
         }
-        try {
-          storageGranted = (await MediaLibrary.requestPermissionsAsync()).granted;
-        } catch {
-          storageGranted = false;
-        }
+        const mediaAccess = await requestMediaLibraryAccess();
+        storageGranted = mediaAccess === "granted" || mediaAccess === "limited";
       }
 
       try {
@@ -69,6 +79,7 @@ const Permissions = () => {
           text2: "Notes and files are available. Use a development build with audio support for voice capture.",
         });
       }
+
       const granted =
         cameraGranted &&
         photosGranted &&
@@ -94,6 +105,28 @@ const Permissions = () => {
     }
   };
 
+  const handleGrantFolder = async () => {
+    setIsGrantingFolder(true);
+    try {
+      const folder = await pickAndGrantFolder();
+      if (folder) {
+        Toast.show({
+          type: "success",
+          text1: "Folder Connected",
+          text2: `"${folder.name}" files are now searchable in Orbi.`,
+        });
+      }
+    } catch {
+      Toast.show({
+        type: "error",
+        text1: "Folder Access Failed",
+        text2: "Could not read the selected folder.",
+      });
+    } finally {
+      setIsGrantingFolder(false);
+    }
+  };
+
   const handleContinue = async () => {
     setIsLoading(true);
     try {
@@ -101,7 +134,7 @@ const Permissions = () => {
       Toast.show({
         type: "success",
         text1: "Vault Ready",
-        text2: "Your private second brain is fully configured.",
+        text2: "Your private workspace is configured.",
       });
       router.replace("/user");
     } finally {
@@ -112,85 +145,105 @@ const Permissions = () => {
   return (
     <SafeAreaView className="flex-1 bg-orbi-bg">
       <ScrollView
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={{ paddingBottom: 40, flexGrow: 1, justifyContent: "space-between" }}
         showsVerticalScrollIndicator={false}
-        className="flex-1 px-6 justify-between"
+        className="flex-1 px-6"
       >
         <View>
-          {/* Top Back Action */}
           <View className="h-12 justify-center pt-2">
             <Pressable
               accessibilityLabel="Go back"
               accessibilityRole="button"
               onPress={() => router.back()}
-              className="h-10 w-10 items-center justify-center rounded-xl border border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
+              className="h-10 w-10 items-center justify-center rounded-full border border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
             >
-              <Text className="text-base text-slate-300">←</Text>
+              <Ionicons name="chevron-back" size={20} color="#334155" />
             </Pressable>
           </View>
 
-          {/* Central Glowing Shield Graphic */}
-          <View className="items-center pb-6 pt-4">
-            <View className="h-28 w-28 items-center justify-center rounded-3xl border-2 border-orbi-glow/50 bg-gradient-to-tr from-purple-950 to-indigo-950 shadow-2xl shadow-purple-500/40">
-              <View className="h-20 w-20 items-center justify-center rounded-2xl bg-purple-950/90 border border-orbi-glow/60">
-                <Text className="text-4xl">🔒</Text>
-              </View>
+          <View className="pb-6 pt-6">
+            <View className="mb-4 h-12 w-12 items-center justify-center rounded-full border border-blue-200 bg-blue-50">
+              <Ionicons name="lock-closed-outline" size={22} color="#2563EB" />
             </View>
-
-            <Text className="mt-6 text-2xl font-black tracking-tight text-white text-center">
-              Keep Your Data Private
-            </Text>
-            <Text className="mt-2 text-center text-xs leading-relaxed text-slate-400 max-w-xs">
-              Your content stays private and secure. We only access what you explicitly choose to save.
-            </Text>
+            <AppText className="text-3xl font-bold leading-9 text-zinc-900">
+              Private by default
+            </AppText>
+            <AppText className="mt-2 text-base leading-6 text-slate-600">
+              Your content stays encrypted and accessible only to you. We only index what you explicitly save.
+            </AppText>
           </View>
 
-          {/* 3 Security Trust Cards */}
-          <View className="gap-3 mb-8">
+          <View className="mb-6 gap-3">
             {TRUST_POINTS.map((point) => (
               <View
                 key={point.id}
                 className="flex-row items-center gap-3.5 rounded-2xl border border-orbi-border bg-orbi-card p-4"
               >
-                <View className="h-11 w-11 items-center justify-center rounded-xl bg-purple-950/80 border border-purple-800/60">
-                  <Text className="text-xl">{point.icon}</Text>
+                <View className="h-11 w-11 items-center justify-center rounded-xl border border-blue-100 bg-blue-50">
+                  <Ionicons name={point.icon} size={20} color="#2563EB" />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-sm font-bold text-white">{point.title}</Text>
-                  <Text className="mt-0.5 text-xs text-slate-400">{point.subtitle}</Text>
+                  <AppText className="text-base font-bold text-zinc-900">
+                    {point.title}
+                  </AppText>
+                  <AppText className="mt-0.5 text-sm leading-5 text-slate-600">
+                    {point.subtitle}
+                  </AppText>
                 </View>
-
               </View>
             ))}
           </View>
 
-          <View className="rounded-2xl border border-orbi-primary/40 bg-purple-950/30 p-4">
-            <Text className="text-sm font-bold text-white">Capture permissions</Text>
-            <Text className="mt-1 text-xs leading-relaxed text-slate-400">
-              Allow camera and photos for images, microphone for voice notes, and document access when you choose a file. Links and notes use no device permissions.
-            </Text>
+          <View className="mb-4 rounded-2xl border border-blue-200 bg-orbi-card p-4">
+            <AppText className="text-base font-bold text-zinc-900">Phone media & capture</AppText>
+            <AppText className="mt-1 text-sm leading-5 text-slate-600">
+              Allow photos, videos, audio, camera, and microphone so Orbi can index your media library and capture notes.
+            </AppText>
             <Button
-              title={permissionStatus === "granted" ? "Capture Permissions Allowed ✓" : "Allow Capture Permissions"}
+              title={permissionStatus === "granted" ? "Media Permissions Allowed" : "Allow Media & Capture"}
               variant="secondary"
               size="md"
               isLoading={isLoading}
               onPress={requestMediaPermissions}
               className="mt-3"
-              accessibilityLabel="Allow capture permissions"
+              accessibilityLabel="Allow media and capture permissions"
+            />
+          </View>
+
+          <View className="mb-6 rounded-2xl border border-orbi-border bg-orbi-card p-4">
+            <AppText className="text-base font-bold text-zinc-900">
+              Device folders (Downloads & Docs)
+            </AppText>
+            <AppText className="mt-1 text-sm leading-5 text-slate-600">
+              Grant access to folders like Downloads or Documents to browse and search PDFs, archives, and files like Google Files.
+            </AppText>
+            {grantedFolders.length > 0 ? (
+              <AppText className="mt-2 text-xs font-bold text-emerald-700">
+                Connected: {grantedFolders.map((f) => f.name).join(", ")}
+              </AppText>
+            ) : null}
+            <Button
+              title={grantedFolders.length > 0 ? "Add Another Folder" : "Grant Folder Access"}
+              variant="outline"
+              size="md"
+              isLoading={isGrantingFolder}
+              onPress={() => {
+                void handleGrantFolder();
+              }}
+              className="mt-3"
+              accessibilityLabel="Grant device folder access"
             />
           </View>
         </View>
 
-        {/* Continue Button */}
-        <View className="pt-4">
+        <View className="pt-2">
           <Button
-            title={permissionStatus === "granted" ? "Continue →" : "Continue to Vault →"}
+            title="Continue to Workspace"
             variant="primary"
             size="lg"
             isLoading={isLoading}
             onPress={handleContinue}
-            className="bg-orbi-primary active:bg-orbi-primaryDark border-orbi-glow shadow-lg shadow-purple-500/30"
-            accessibilityLabel="Continue to Second Brain"
+            accessibilityLabel="Continue to Workspace"
           />
         </View>
       </ScrollView>

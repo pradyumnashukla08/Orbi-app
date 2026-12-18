@@ -33,6 +33,8 @@ export const queueMediaCapture = async (input: QueueMediaInput): Promise<string>
         : `Queued for upload to ${input.collection}`),
     collection: input.collection,
     tags: input.tags ?? ["smart-capture", input.type],
+    localUri: persisted.uri,
+    mimeType: input.mimeType,
     uploadStatus: "pending",
   });
 

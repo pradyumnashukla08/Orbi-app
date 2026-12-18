@@ -18,11 +18,29 @@ export interface AiExtraction {
   tags: string[];
 }
 
+export interface AssistantMemoryContext {
+  title: string;
+  collection: string;
+  mimeType: string;
+  summary?: string;
+  transcript?: string;
+  tags: string[];
+  createdAt: string;
+}
+
+export interface AssistantAnswer {
+  answer: string;
+  intent: 'search' | 'capture' | 'answer';
+  searchQuery: string;
+}
+
 export interface AiProvider {
   readonly name: string;
   readonly canEmbed: boolean;
   extract(input: AiExtractInput): Promise<AiExtraction>;
   embed(text: string): Promise<number[] | null>;
+  transcribeAudio(audioBuffer: Buffer, mimeType: string): Promise<string | null>;
+  answerQuery(query: string, contextItems: AssistantMemoryContext[]): Promise<AssistantAnswer>;
 }
 
 const MAX_INLINE_EMBED_BYTES = 18 * 1024 * 1024;
@@ -65,11 +83,58 @@ const buildLocalExtraction = (input: AiExtractInput): AiExtraction => {
   };
 };
 
+const buildLocalAnswer = (
+  query: string,
+  contextItems: AssistantMemoryContext[],
+): AssistantAnswer => {
+  const trimmed = query.trim();
+  if (contextItems.length === 0) {
+    return {
+      answer: `I couldn't find any saved memories matching "${trimmed}". Try saving a note, image, or voice memo first.`,
+      intent: 'search',
+      searchQuery: trimmed,
+    };
+  }
+
+  const topTitles = contextItems
+    .slice(0, 3)
+    .map((item) => `"${item.title}" (${item.collection})`)
+    .join(', ');
+
+  return {
+    answer: `I found ${contextItems.length} matching memor${contextItems.length === 1 ? 'y' : 'ies'}: ${topTitles}.`,
+    intent: 'search',
+    searchQuery: trimmed,
+  };
+};
+
+const parseAssistantAnswer = (raw: string, fallback: AssistantAnswer): AssistantAnswer => {
+  try {
+    const parsed = JSON.parse(stripCodeFence(raw)) as Record<string, unknown>;
+    const answer = typeof parsed.answer === 'string' && parsed.answer.trim() ? parsed.answer.trim() : fallback.answer;
+    const rawIntent = parsed.intent;
+    const intent =
+      rawIntent === 'search' || rawIntent === 'capture' || rawIntent === 'answer'
+        ? rawIntent
+        : fallback.intent;
+    const searchQuery =
+      typeof parsed.searchQuery === 'string' && parsed.searchQuery.trim()
+        ? parsed.searchQuery.trim().slice(0, 200)
+        : fallback.searchQuery;
+    return { answer, intent, searchQuery };
+  } catch {
+    const text = raw.trim();
+    return text ? { ...fallback, answer: text.slice(0, 1200) } : fallback;
+  }
+};
+
 const localProvider: AiProvider = {
   name: 'local',
   canEmbed: false,
   extract: async (input) => buildLocalExtraction(input),
   embed: async () => null,
+  transcribeAudio: async () => null,
+  answerQuery: async (query, contextItems) => buildLocalAnswer(query, contextItems),
 };
 
 type GeminiResponse = {
@@ -207,6 +272,87 @@ const createGeminiProvider = (apiKey: string): AiProvider => {
       } catch (error: unknown) {
         console.warn('[ai] Gemini embedding failed:', error);
         return null;
+      }
+    },
+
+    transcribeAudio: async (audioBuffer, mimeType) => {
+      if (!audioBuffer.length || audioBuffer.length > MAX_INLINE_EMBED_BYTES) return null;
+      try {
+        const result = await request<GeminiResponse>(
+          `models/${env.GEMINI_EXTRACT_MODEL}:generateContent`,
+          {
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    text: 'Transcribe the spoken audio accurately into plain text. Return ONLY the spoken transcript with no extra commentary or markdown.',
+                  },
+                  {
+                    inline_data: {
+                      mime_type: mimeType || 'audio/mp4',
+                      data: audioBuffer.toString('base64'),
+                    },
+                  },
+                ],
+              },
+            ],
+            generationConfig: { temperature: 0 },
+          },
+        );
+        const transcript = result.candidates?.[0]?.content?.parts
+          ?.map((part) => part.text ?? '')
+          .join(' ')
+          .trim();
+        return transcript || null;
+      } catch (error: unknown) {
+        console.warn('[ai] Gemini audio transcription failed:', error);
+        return null;
+      }
+    },
+
+    answerQuery: async (query, contextItems) => {
+      const fallback = buildLocalAnswer(query, contextItems);
+      try {
+        const contextText =
+          contextItems.length > 0
+            ? contextItems
+                .slice(0, 8)
+                .map(
+                  (item, index) =>
+                    `${index + 1}. "${item.title}" [${item.collection}] (${item.mimeType}) — ${
+                      item.summary || item.transcript || 'No summary'
+                    }${item.tags.length > 0 ? ` #${item.tags.join(' #')}` : ''}`,
+                )
+                .join('\n')
+            : 'No saved memories matched directly.';
+
+        const prompt = [
+          'You are Orbi, a warm, concise personal memory voice assistant.',
+          'Answer the user request naturally in 1-3 short sentences suited to be read aloud.',
+          'Ground answers in the retrieved memories below when relevant. Never invent saved files that are not listed.',
+          'Return ONLY minified JSON with keys: answer, intent, searchQuery.',
+          'intent must be one of: "search", "capture", "answer".',
+          'searchQuery must be the concise keyword phrase to search saved memories.',
+          `User request: ${query}`,
+          'Retrieved memories:',
+          contextText,
+        ].join('\n');
+
+        const result = await request<GeminiResponse>(
+          `models/${env.GEMINI_EXTRACT_MODEL}:generateContent`,
+          {
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.3, responseMimeType: 'application/json' },
+          },
+        );
+        const raw = result.candidates?.[0]?.content?.parts
+          ?.map((part) => part.text ?? '')
+          .join('\n');
+        return raw ? parseAssistantAnswer(raw, fallback) : fallback;
+      } catch (error: unknown) {
+        console.warn('[ai] Gemini assistant answer failed, using local fallback:', error);
+        return fallback;
       }
     },
   };

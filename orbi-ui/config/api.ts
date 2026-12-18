@@ -27,7 +27,7 @@ const host =
     : rawHost;
 const configuredOrigin = process.env.EXPO_PUBLIC_API_URL?.trim();
 if (!configuredOrigin) {
-  console.warn(`[api] EXPO_PUBLIC_API_URL missing; using detected host ${host}:3000`);
+  console.log(`[api] EXPO_PUBLIC_API_URL not set; using detected host ${host}:3000`);
 }
 const normalizeOrigin = (value: string): string => {
   const cleaned = value.replace(/\/+$/, "");
@@ -36,6 +36,18 @@ const normalizeOrigin = (value: string): string => {
     : cleaned;
 };
 const origin = normalizeOrigin(configuredOrigin || `http://${host}:3000`);
+
+export const resolveMediaUri = (uri?: string | null): string | undefined => {
+  if (!uri) return undefined;
+  const trimmed = uri.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.startsWith("/api/")) return `${origin}${trimmed}`;
+  const filesPathMatch = trimmed.match(/^https?:\/\/[^/]+(\/api\/v1\/(?:files|images)\/.+)$/i);
+  if (filesPathMatch) {
+    return `${origin}${filesPathMatch[1]}`;
+  }
+  return trimmed;
+};
 
 const api = axios.create({
   baseURL: `${origin}/api/v1`,

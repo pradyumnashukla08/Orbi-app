@@ -1,12 +1,17 @@
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import Toast from "react-native-toast-message";
+import { Ionicons } from "@expo/vector-icons";
+import AppText from "../../components/common/AppText";
 import CollectionCard from "../../components/user/CollectionCard";
 import RecentItemCard from "../../components/user/RecentItemCard";
 import CreateCollectionModal from "../../components/user/CreateCollectionModal";
-import FilePreviewModal from "../../components/user/FilePreviewModal";
+import FilePreviewModal, {
+  brainItemToPreviewFile,
+  formatFileSize,
+} from "../../components/user/FilePreviewModal";
 import MemoryDetailModal from "../../components/user/MemoryDetailModal";
 import api from "../../config/api";
 import { useUserStore } from "../../stores/user/useUserStore";
@@ -20,13 +25,6 @@ const toCaptureType = (mimeType: string): CaptureType => {
   return "file";
 };
 
-const formatSize = (bytes: number): string => {
-  if (!Number.isFinite(bytes)) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-};
-
 type UnifiedCollectionEntry =
   | { kind: "local"; item: BrainItem }
   | { kind: "remote"; upload: SavedFile; cardItem: BrainItem };
@@ -34,37 +32,36 @@ type UnifiedCollectionEntry =
 const Collections = () => {
   const { collections, items, accessToken } = useUserStore();
   const [remoteUploads, setRemoteUploads] = useState<SavedFile[]>([]);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedCollection, setSelectedCollection] = useState<string>("all");
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [selectedItem, setSelectedItem] = useState<BrainItem | null>(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [selectedUpload, setSelectedUpload] = useState<SavedFile | null>(null);
 
+  const loadRemoteUploads = useCallback(async () => {
+    if (!accessToken) {
+      setRemoteUploads([]);
+      setIsRefreshing(false);
+      return;
+    }
+
+    try {
+      const response = await api.get<SavedFilesResponse>("/files", {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      setRemoteUploads(response.data.data.files);
+    } catch {
+      // Keep local collection view usable even if network sync fails.
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [accessToken]);
+
   useFocusEffect(
     useCallback(() => {
-      if (!accessToken) {
-        setRemoteUploads([]);
-        return;
-      }
-
-      let active = true;
-      api
-        .get<SavedFilesResponse>("/files", {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        })
-        .then((response) => {
-          if (active) {
-            setRemoteUploads(response.data.data.files);
-          }
-        })
-        .catch(() => {
-          // Keep local collection view usable even if network sync fails.
-        });
-
-      return () => {
-        active = false;
-      };
-    }, [accessToken]),
+      void loadRemoteUploads();
+    }, [loadRemoteUploads]),
   );
 
   const getCollectionEntries = useCallback(
@@ -92,10 +89,12 @@ const Collections = () => {
           id: upload.id,
           title: upload.title,
           type: toCaptureType(upload.mimeType),
-          snippet: `${upload.mimeType} • ${formatSize(upload.size)}`,
+          snippet: `${upload.mimeType} • ${formatFileSize(upload.size)}`,
           timestamp: new Date(upload.createdAt).toLocaleDateString(),
           collection: upload.collection,
           tags: ["saved"],
+          mediaUrl: upload.url,
+          mimeType: upload.mimeType,
           remoteId: upload.id,
         },
       }));
@@ -137,8 +136,8 @@ const Collections = () => {
     setSelectedCollection(collection.name);
     Toast.show({
       type: "info",
-      text1: `Collection: ${collection.name}`,
-      text2: `Showing ${collection.count} curated item${collection.count === 1 ? "" : "s"}.`,
+      text1: collection.name,
+      text2: `${collection.count} saved items.`,
     });
   };
 
@@ -148,12 +147,27 @@ const Collections = () => {
         contentContainerStyle={{ paddingBottom: 90 }}
         showsVerticalScrollIndicator={false}
         className="flex-1 px-5"
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => {
+              setIsRefreshing(true);
+              void loadRemoteUploads();
+            }}
+            tintColor="#2563EB"
+            colors={["#2563EB"]}
+          />
+        }
       >
         {/* Header */}
-        <View className="flex-row items-center justify-between pb-4 pt-2">
-          <View>
-            <Text className="text-xl font-bold tracking-tight text-white">Collections</Text>
-            <Text className="mt-0.5 text-xs text-slate-400">Organize your world</Text>
+        <View className="flex-row items-center justify-between pb-4 pt-3">
+          <View className="flex-1 pr-2">
+            <AppText className="text-3xl font-bold text-zinc-900">
+              Collections
+            </AppText>
+            <AppText className="mt-0.5 text-base text-slate-600">
+              Organize your saved knowledge
+            </AppText>
           </View>
 
           <View className="flex-row items-center gap-2">
@@ -161,18 +175,18 @@ const Collections = () => {
               accessibilityLabel="Open saved file vault"
               accessibilityRole="button"
               onPress={() => router.push("/gallery")}
-              className="h-9 w-9 items-center justify-center rounded-xl border border-orbi-border bg-orbi-card active:border-orbi-primary/40"
+              className="h-10 w-10 items-center justify-center rounded-full border border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
             >
-              <Text className="text-base">🖼️</Text>
+              <Ionicons name="images-outline" size={20} color="#334155" />
             </Pressable>
 
             <Pressable
               accessibilityLabel="Add new collection"
               accessibilityRole="button"
               onPress={() => setCreateModalVisible(true)}
-              className="h-9 w-9 items-center justify-center rounded-xl border border-orbi-border bg-orbi-card active:border-orbi-primary/40"
+              className="h-10 w-10 items-center justify-center rounded-full border border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
             >
-              <Text className="text-base font-bold text-white">+</Text>
+              <Ionicons name="add" size={22} color="#2563EB" />
             </Pressable>
           </View>
         </View>
@@ -183,19 +197,19 @@ const Collections = () => {
             <Pressable
               accessibilityRole="button"
               onPress={() => setSelectedCollection("all")}
-              className={`mr-2 rounded-xl border px-3.5 py-1.5 ${
+              className={`mr-2 rounded-full border px-4 py-2 ${
                 selectedCollection === "all"
                   ? "border-orbi-primary bg-orbi-primary"
                   : "border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
               }`}
             >
-              <Text
-                className={`text-xs font-semibold ${
-                  selectedCollection === "all" ? "text-white" : "text-slate-400"
+              <AppText
+                className={`text-sm font-bold ${
+                  selectedCollection === "all" ? "text-white" : "text-slate-600"
                 }`}
               >
-                All
-              </Text>
+                {"\u2009All\u2002"}
+              </AppText>
             </Pressable>
 
             {collectionsWithCounts.map((col) => {
@@ -205,29 +219,32 @@ const Collections = () => {
                   key={col.id}
                   accessibilityRole="button"
                   onPress={() => setSelectedCollection(col.name)}
-                  className={`mr-2 flex-row items-center gap-1.5 rounded-xl border px-3 py-1.5 ${
+                  className={`mr-2 flex-row items-center gap-2 rounded-full border px-3.5 py-2 ${
                     active
                       ? "border-orbi-primary bg-orbi-primary"
                       : "border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
                   }`}
                 >
-                  <Text className="text-xs">{col.emoji}</Text>
-                  <Text
-                    className={`text-xs font-semibold ${
-                      active ? "text-white" : "text-slate-400"
+                  <View
+                    style={{ backgroundColor: active ? "#FFFFFF" : col.accentColor }}
+                    className="h-2.5 w-2.5 rounded-full"
+                  />
+                  <AppText
+                    className={`text-sm font-bold ${
+                      active ? "text-white" : "text-slate-600"
                     }`}
                   >
-                    {col.name}
-                  </Text>
+                    {`${col.name}\u2002`}
+                  </AppText>
                 </Pressable>
               );
             })}
           </ScrollView>
         </View>
 
-        {/* Grid of Collection Cards */}
+        {/* Grid or Filtered List */}
         {selectedCollection === "all" ? (
-          <View key="collections-grid" className="flex-row flex-wrap gap-3">
+          <View className="flex-row flex-wrap gap-3">
             {collectionsWithCounts.map((col) => (
               <CollectionCard
                 key={col.id}
@@ -237,39 +254,51 @@ const Collections = () => {
             ))}
           </View>
         ) : (
-          <View key="collection-detail">
+          <View>
             <View className="mb-4 flex-row items-center justify-between rounded-2xl border border-orbi-border bg-orbi-card p-4">
-              <View className="flex-row items-center gap-3">
-                <Text className="text-2xl">{activeCollectionObj?.emoji}</Text>
-                <View>
-                  <Text className="text-base font-bold text-white">
+              <View className="flex-1 flex-row items-center gap-3 pr-2">
+                <View
+                  style={{
+                    backgroundColor: `${activeCollectionObj?.accentColor ?? "#2563EB"}18`,
+                  }}
+                  className="h-10 w-10 items-center justify-center rounded-xl"
+                >
+                  <Ionicons
+                    name="folder-outline"
+                    size={20}
+                    color={activeCollectionObj?.accentColor ?? "#2563EB"}
+                  />
+                </View>
+                <View className="flex-1">
+                  <AppText className="text-base font-bold text-zinc-900">
                     {activeCollectionObj?.name}
-                  </Text>
-                  <Text className="text-xs text-slate-400">
-                    {activeCollectionObj?.count ?? 0} curated memory{" "}
-                    {(activeCollectionObj?.count ?? 0) === 1 ? "item" : "items"}
-                  </Text>
+                  </AppText>
+                  <AppText className="text-sm text-slate-500">
+                    {displayedEntries.length} item{displayedEntries.length === 1 ? "" : "s"}
+                  </AppText>
                 </View>
               </View>
 
               <Pressable
                 accessibilityRole="button"
                 onPress={() => setSelectedCollection("all")}
-                className="rounded-lg bg-slate-800 px-2.5 py-1"
+                className="min-w-[78px] flex-row items-center justify-center gap-1.5 rounded-full border border-orbi-border bg-orbi-bg px-3.5 py-2 active:bg-orbi-cardHover"
               >
-                <Text className="text-xs font-medium text-slate-300">View Grid</Text>
+                <Ionicons name="grid-outline" size={14} color="#334155" />
+                <AppText className="text-sm font-bold text-slate-700">{"Grid\u2009"}</AppText>
               </Pressable>
             </View>
 
             <View className="gap-2.5">
               {displayedEntries.length === 0 ? (
                 <View className="items-center rounded-2xl border border-orbi-border bg-orbi-card p-8">
-                  <Text className="text-sm font-semibold text-slate-400">
-                    No items in {activeCollectionObj?.name} yet
-                  </Text>
-                  <Text className="mt-1 text-xs text-slate-500">
-                    Use the Capture tab (+) to add thoughts to this collection.
-                  </Text>
+                  <Ionicons name="folder-open-outline" size={24} color="#94A3B8" />
+                  <AppText className="mt-2.5 text-center text-base font-bold text-zinc-800">
+                    No items in {activeCollectionObj?.name}
+                  </AppText>
+                  <AppText className="mt-1 text-center text-sm text-slate-500">
+                    Use the + tab to save memories here.
+                  </AppText>
                 </View>
               ) : (
                 displayedEntries.map((entry) =>
@@ -284,6 +313,11 @@ const Collections = () => {
                       key={`local-${entry.item.id}`}
                       item={entry.item}
                       onPress={(item) => {
+                        const preview = brainItemToPreviewFile(item);
+                        if (preview) {
+                          setSelectedUpload(preview);
+                          return;
+                        }
                         setSelectedItem(item);
                         setDetailModalVisible(true);
                       }}
@@ -296,24 +330,33 @@ const Collections = () => {
         )}
       </ScrollView>
 
-      {/* Create Collection Modal */}
       <CreateCollectionModal
         visible={createModalVisible}
         onClose={() => setCreateModalVisible(false)}
       />
 
-      {/* Memory Detail & Edit/Delete Modal */}
       <MemoryDetailModal
         visible={detailModalVisible}
         item={selectedItem}
         onClose={() => setDetailModalVisible(false)}
+        onDeleted={(deleted) => {
+          const remoteId =
+            deleted.remoteId ??
+            (deleted.id.startsWith("remote-") ? deleted.id.slice(7) : undefined);
+          if (remoteId) {
+            setRemoteUploads((prev) => prev.filter((upload) => upload.id !== remoteId));
+          }
+        }}
       />
 
-      {/* Saved File Preview Modal */}
       <FilePreviewModal
         visible={selectedUpload !== null}
         file={selectedUpload}
         onClose={() => setSelectedUpload(null)}
+        onDeleted={(fileId) => {
+          setRemoteUploads((prev) => prev.filter((upload) => upload.id !== fileId));
+          setSelectedUpload(null);
+        }}
       />
     </SafeAreaView>
   );

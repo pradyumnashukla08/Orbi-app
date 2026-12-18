@@ -1,0 +1,5 @@
+{
+  "typescript.tsdk": "orbi-ui/node_modules/typescript/lib",
+  "typescript.enablePromptUseWorkspaceTsdk": true,
+  "css.lint.unknownAtRules": "ignore"
+}

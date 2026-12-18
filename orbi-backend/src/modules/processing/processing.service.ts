@@ -1,4 +1,4 @@
-﻿import path from "node:path";
+import path from "node:path";
 import { env } from "../../config/env.js";
 import { filesDir } from "../../config/uploads.js";
 import type { FileDocument } from "../file/file.interface.js";
@@ -12,10 +12,10 @@ const describeError = (error: unknown): string =>
   error instanceof Error ? error.message.slice(0, 500) : "Processing failed";
 
 const syncJob = async (fileId: string, patch: { status: "PROCESSING" | "DONE" | "FAILED"; error?: string | null; resultId?: string | null; incAttempt?: boolean }) => {
-  const update: any = { status: patch.status };
+  const update: Record<string, unknown> = { status: patch.status };
   if (patch.error !== undefined) update.error = patch.error;
   if (patch.resultId !== undefined) update.resultId = patch.resultId;
-  const ops: any = { $set: update };
+  const ops: { $set: Record<string, unknown>; $inc?: { attempts: number } } = { $set: update };
   if (patch.incAttempt) ops.$inc = { attempts: 1 };
   await Job.updateMany({ fileId, status: { $in: ["QUEUED", "PROCESSING"] } }, ops).catch(() => undefined);
 };

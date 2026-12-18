@@ -122,7 +122,7 @@ export const errorHandler = (
     success: false,
     message,
     requestId: req.id,
-    ...(details !== undefined && { details }),
+    ...(details !== undefined && (isDevelopment || statusCode < 500) && { details }),
   };
 
   if (isDevelopment && error instanceof Error) {

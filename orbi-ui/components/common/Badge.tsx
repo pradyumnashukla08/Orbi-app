@@ -1,4 +1,5 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import AppText from "./AppText";
 
 export type BadgeVariant = "default" | "success" | "warning" | "error" | "info" | "purple";
 
@@ -10,28 +11,28 @@ type BadgeProps = {
 
 const VARIANT_STYLES: Record<BadgeVariant, { container: string; text: string }> = {
   default: {
-    container: "bg-slate-800 border-slate-700",
-    text: "text-slate-300",
+    container: "bg-orbi-cardHover border-orbi-border",
+    text: "text-slate-700",
   },
   success: {
-    container: "bg-emerald-950/80 border-emerald-800/60",
-    text: "text-emerald-300",
+    container: "bg-emerald-50 border-emerald-200",
+    text: "text-emerald-700",
   },
   warning: {
-    container: "bg-amber-950/80 border-amber-800/60",
-    text: "text-amber-300",
+    container: "bg-amber-50 border-amber-200",
+    text: "text-amber-700",
   },
   error: {
-    container: "bg-rose-950/80 border-rose-800/60",
-    text: "text-rose-300",
+    container: "bg-rose-50 border-rose-200",
+    text: "text-rose-700",
   },
   info: {
-    container: "bg-blue-950/80 border-blue-800/60",
-    text: "text-blue-300",
+    container: "bg-sky-50 border-sky-200",
+    text: "text-sky-700",
   },
   purple: {
-    container: "bg-purple-950/80 border-purple-800/60",
-    text: "text-purple-300",
+    container: "bg-blue-50 border-blue-200",
+    text: "text-orbi-primary",
   },
 };
 
@@ -41,9 +42,9 @@ const Badge = ({ label, variant = "default", className = "" }: BadgeProps) => {
   return (
     <View
       accessibilityRole="text"
-      className={`self-start rounded-full border px-2.5 py-0.5 ${styles.container} ${className}`}
+      className={`self-start rounded-full border px-3 py-1 ${styles.container} ${className}`}
     >
-      <Text className={`text-xs font-semibold ${styles.text}`}>{label}</Text>
+      <AppText className={`text-sm font-bold ${styles.text}`}>{label}</AppText>
     </View>
   );
 };

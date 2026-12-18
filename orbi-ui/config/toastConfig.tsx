@@ -3,19 +3,19 @@ import type { ToastConfig, ToastConfigParams } from "react-native-toast-message"
 
 const TOAST_THEME = {
   success: {
-    accent: "#22c55e",
-    background: "#f0fdf4",
-    title: "#15803d",
+    accent: "#16a34a",
+    background: "#FFFFFF",
+    title: "#18181B",
   },
   error: {
-    accent: "#ef4444",
-    background: "#fef2f2",
-    title: "#b91c1c",
+    accent: "#dc2626",
+    background: "#FFFFFF",
+    title: "#18181B",
   },
   info: {
-    accent: "#3b82f6",
-    background: "#eff6ff",
-    title: "#1d4ed8",
+    accent: "#2563EB",
+    background: "#FFFFFF",
+    title: "#18181B",
   },
 };
 
@@ -28,15 +28,18 @@ const createToast =
         {...props}
         style={{
           borderLeftColor: theme.accent,
-          borderLeftWidth: 6,
+          borderLeftWidth: 4,
+          borderColor: "#E6DFD3",
+          borderWidth: 1,
           backgroundColor: theme.background,
+          borderRadius: 16,
         }}
-        contentContainerStyle={{ paddingHorizontal: 15 }}
+        contentContainerStyle={{ paddingHorizontal: 14 }}
         text1Style={[
-          { fontSize: 15, fontWeight: "700", color: theme.title },
+          { fontSize: 14, fontWeight: "600", color: theme.title },
           props.text1Style,
         ]}
-        text2Style={[{ fontSize: 13, color: "#334155" }, props.text2Style]}
+        text2Style={[{ fontSize: 12, color: "#64748B" }, props.text2Style]}
       />
     );
 

@@ -32,3 +32,47 @@ export type SearchResponse = {
     mode: "vector" | "text";
   };
 };
+
+export type DeviceFileCategory =
+  | "image"
+  | "video"
+  | "audio"
+  | "document"
+  | "archive"
+  | "other";
+
+export type DeviceFileSource = "media" | "folder";
+
+export type DeviceFileItem = {
+  id?: string;
+  deviceFileId: string;
+  name: string;
+  uri: string;
+  folderPath: string;
+  category: DeviceFileCategory;
+  mimeType: string;
+  size: number;
+  modifiedAt: string;
+  source: DeviceFileSource;
+};
+
+export type GrantedFolder = {
+  uri: string;
+  name: string;
+  addedAt: string;
+  itemCount?: number;
+};
+
+export type AssistantResponse = {
+  success: boolean;
+  message: string;
+  data: {
+    transcript: string;
+    answer: string;
+    intent: "search" | "capture" | "answer";
+    searchQuery: string;
+    mode: "vector" | "text";
+    files: SavedFile[];
+    deviceFiles?: DeviceFileItem[];
+  };
+};

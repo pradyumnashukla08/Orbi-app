@@ -1,4 +1,9 @@
-﻿import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Image, Pressable, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import AppText from "../common/AppText";
+import { resolveMediaUri } from "../../config/api";
+import { isPreviewableImage } from "./FilePreviewModal";
 import { useUserStore, type BrainItem, type CaptureType, type JobStatus } from "../../stores/user/useUserStore";
 import { startJobPolling } from "../../sync/jobPolling";
 import { retryUpload } from "../../sync/upload";
@@ -9,23 +14,43 @@ type RecentItemCardProps = {
 };
 
 const JOB_LABEL: Partial<Record<JobStatus, { label: string; color: string; spin: boolean }>> = {
-  QUEUED: { label: "Queued", color: "text-amber-300", spin: true },
-  PROCESSING: { label: "Processing", color: "text-sky-300", spin: true },
-  DONE: { label: "Saved", color: "text-emerald-300", spin: false },
-  FAILED: { label: "Failed", color: "text-rose-300", spin: false },
-  TIMEOUT: { label: "Still Processing", color: "text-amber-300", spin: false },
+  QUEUED: { label: "Queued", color: "text-amber-600", spin: true },
+  PROCESSING: { label: "Processing", color: "text-sky-600", spin: true },
+  DONE: { label: "Saved", color: "text-emerald-600", spin: false },
+  FAILED: { label: "Failed", color: "text-rose-600", spin: false },
+  TIMEOUT: { label: "Still Processing", color: "text-amber-600", spin: false },
 };
 
-const TYPE_CONFIG: Record<CaptureType, { icon: string; bg: string; border: string }> = {
-  note: { icon: "N", bg: "bg-emerald-950/70", border: "border-emerald-600/40" },
-  link: { icon: "L", bg: "bg-sky-950/70", border: "border-sky-600/40" },
-  image: { icon: "I", bg: "bg-purple-950/70", border: "border-purple-600/40" },
-  voice: { icon: "V", bg: "bg-rose-950/70", border: "border-rose-600/40" },
-  file: { icon: "F", bg: "bg-amber-950/70", border: "border-amber-600/40" },
+const TYPE_CONFIG: Record<
+  CaptureType,
+  { icon: keyof typeof Ionicons.glyphMap; color: string }
+> = {
+  note: { icon: "document-text-outline", color: "#059669" },
+  link: { icon: "link-outline", color: "#0284C7" },
+  image: { icon: "image-outline", color: "#2563EB" },
+  voice: { icon: "mic-outline", color: "#E11D48" },
+  file: { icon: "document-outline", color: "#D97706" },
 };
 
 const RecentItemCard = ({ item, onPress }: RecentItemCardProps) => {
   const config = TYPE_CONFIG[item.type] ?? TYPE_CONFIG.note;
+  const primaryUri = resolveMediaUri(item.mediaUrl) || resolveMediaUri(item.localUri);
+  const fallbackUri =
+    item.mediaUrl && item.localUri && resolveMediaUri(item.mediaUrl) !== resolveMediaUri(item.localUri)
+      ? resolveMediaUri(item.localUri)
+      : undefined;
+  const [activeUri, setActiveUri] = useState<string | undefined>(primaryUri);
+  const [thumbError, setThumbError] = useState(false);
+
+  useEffect(() => {
+    setActiveUri(primaryUri);
+    setThumbError(false);
+  }, [primaryUri]);
+
+  const canShowThumb =
+    Boolean(activeUri) &&
+    (item.type === "image" || isPreviewableImage(item.mimeType, activeUri ?? item.title));
+
   const job = item.jobStatus ? JOB_LABEL[item.jobStatus] : undefined;
   const uploading = item.uploadStatus === "pending" || item.uploadStatus === "uploading";
   const failedUpload = useUserStore((state) => {
@@ -33,46 +58,63 @@ const RecentItemCard = ({ item, onPress }: RecentItemCardProps) => {
     return state.outbox.find((upload) => upload.itemId === item.id && upload.status === "failed");
   });
 
-
   return (
     <Pressable
       accessibilityLabel={`Open ${item.title}`}
       accessibilityRole="button"
       onPress={() => onPress?.(item)}
-      className="flex-row items-center justify-between rounded-2xl border border-orbi-border bg-orbi-card p-3.5 active:border-orbi-borderLight active:bg-orbi-cardHover"
+      className="flex-row items-center justify-between rounded-2xl border border-orbi-border bg-orbi-card p-4 active:border-orbi-borderLight active:bg-orbi-cardHover"
     >
-      <View className="flex-1 flex-row items-center gap-3">
-        <View className={`h-11 w-11 items-center justify-center rounded-xl border ${config.bg} ${config.border}`}>
-          <Text className="text-lg">{config.icon}</Text>
-        </View>
+      <View className="flex-1 flex-row items-start gap-3 pr-2">
+        {canShowThumb && !thumbError ? (
+          <Image
+            source={{ uri: activeUri }}
+            resizeMode="cover"
+            accessibilityLabel={item.title}
+            style={{ width: 42, height: 42, borderRadius: 12, marginTop: 2 }}
+            onError={() => {
+              if (fallbackUri && activeUri !== fallbackUri) {
+                setActiveUri(fallbackUri);
+                return;
+              }
+              setThumbError(true);
+            }}
+          />
+        ) : (
+          <View className="mt-0.5 h-10 w-10 items-center justify-center rounded-xl border border-orbi-border bg-orbi-bg">
+            <Ionicons name={config.icon} size={20} color={config.color} />
+          </View>
+        )}
 
-        <View className="flex-1 pr-2">
-          <Text numberOfLines={1} className="text-sm font-semibold text-white">{item.title}</Text>
-          <Text numberOfLines={1} className="mt-0.5 text-xs text-slate-400">
+        <View className="flex-1">
+          <AppText className="text-base font-bold leading-6 text-zinc-900">
+            {item.title}
+          </AppText>
+          <AppText className="mt-1 text-sm leading-5 text-slate-600">
             {item.jobStatus === "FAILED" && item.jobError
               ? `Failed: ${item.jobError}`
               : item.snippet}
-          </Text>
+          </AppText>
+          <AppText className="mt-1.5 text-sm text-slate-500">
+            {item.collection} · {item.timestamp}
+          </AppText>
         </View>
       </View>
 
       <View className="items-end gap-1">
-        <Text className="text-[11px] font-medium text-slate-500">{item.timestamp}</Text>
         {job ? (
           <View className="flex-row items-center gap-1">
-            {job.spin && <ActivityIndicator size="small" color="#a78bfa" />}
-            {item.jobStatus === "DONE" && <Text className={job.color}>✓</Text>}
-            {item.jobStatus === "FAILED" && <Text className={job.color}>!</Text>}
-            <Text className={`text-[10px] font-semibold ${job.color}`}>{job.label}</Text>
+            {job.spin && <ActivityIndicator size="small" color="#2563EB" />}
+            <AppText className={`text-xs font-bold ${job.color}`}>{job.label}</AppText>
           </View>
         ) : uploading ? (
           <View className="flex-row items-center gap-1">
-            <ActivityIndicator size="small" color="#a78bfa" />
-            <Text className="text-[10px] font-semibold text-amber-300">Uploading</Text>
+            <ActivityIndicator size="small" color="#2563EB" />
+            <AppText className="text-xs font-bold text-amber-600">Uploading</AppText>
           </View>
         ) : item.uploadStatus === "failed" ? (
           <View className="items-end gap-1">
-            <Text className="text-[10px] font-semibold text-rose-300">Upload failed</Text>
+            <AppText className="text-xs font-bold text-rose-600">Upload failed</AppText>
             {failedUpload ? (
               <Pressable
                 accessibilityLabel="Retry upload"
@@ -80,16 +122,16 @@ const RecentItemCard = ({ item, onPress }: RecentItemCardProps) => {
                   void retryUpload(failedUpload.localId);
                 }}
               >
-                <Text className="text-[10px] font-semibold text-violet-300">Retry</Text>
+                <AppText className="text-xs font-bold text-orbi-primary">Retry</AppText>
               </Pressable>
             ) : null}
           </View>
         ) : (
-          <Text className="text-xs text-slate-500">›</Text>
+          <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
         )}
         {item.jobStatus === "TIMEOUT" && item.jobId ? (
           <Pressable accessibilityLabel="Refresh job status" onPress={() => startJobPolling(item.jobId!)}>
-            <Text className="text-[10px] font-semibold text-violet-300">Refresh</Text>
+            <AppText className="text-xs font-bold text-orbi-primary">Refresh</AppText>
           </Pressable>
         ) : null}
       </View>

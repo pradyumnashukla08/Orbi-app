@@ -1,6 +1,7 @@
 import { Tabs, router } from "expo-router";
 import { useEffect, useRef } from "react";
-import { Platform, Text, View } from "react-native";
+import { Platform, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import {
   AssetField,
   MediaSubtype,
@@ -16,12 +17,15 @@ import { queueMediaCapture } from "../../sync/queue";
 import { syncOutbox } from "../../sync/upload";
 import { useUserStore } from "../../stores/user/useUserStore";
 
-type ImageMimeType = "image/jpeg" | "image/png" | "image/webp";
+type ImageMimeType = "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "image/heic" | "image/heif";
 
 const getImageMimeType = (filename: string): ImageMimeType => {
   const lower = filename.toLowerCase();
   if (lower.endsWith(".png")) return "image/png";
   if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".gif")) return "image/gif";
+  if (lower.endsWith(".heic")) return "image/heic";
+  if (lower.endsWith(".heif")) return "image/heif";
   return "image/jpeg";
 };
 
@@ -86,7 +90,7 @@ const UserLayout = () => {
           Toast.show({
             type: "info",
             text1: "Screenshot detected",
-            text2: "Open Capture → Screenshot to save it to your backend.",
+            text2: "Open Capture → Image to save it to your backend.",
           });
           return;
         }
@@ -150,7 +154,7 @@ const UserLayout = () => {
           void saveDetectedScreenshot();
         });
       } catch (error: unknown) {
-        clientCatchError(error);
+        console.warn("[screenshot] Listener setup skipped:", error);
       }
     };
 
@@ -167,18 +171,21 @@ const UserLayout = () => {
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: "#080614",
-          borderTopColor: "#262047",
+          backgroundColor: "#FFFFFF",
+          borderTopColor: "#E6DFD3",
           borderTopWidth: 1,
-          height: 65,
+          height: 68,
           paddingBottom: 8,
           paddingTop: 8,
         },
-        tabBarActiveTintColor: "#a855f7",
-        tabBarInactiveTintColor: "#64748b",
+        tabBarActiveTintColor: "#2563EB",
+        tabBarInactiveTintColor: "#64748B",
         tabBarLabelStyle: {
-          fontSize: 10,
+          fontSize: 12,
           fontWeight: "600",
+        },
+        tabBarItemStyle: {
+          paddingHorizontal: 2,
         },
       }}
     >
@@ -186,17 +193,25 @@ const UserLayout = () => {
         name="index"
         options={{
           title: "Home",
-          tabBarIcon: ({ color }) => (
-            <Text style={{ fontSize: 18, color }}>🏠</Text>
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "home" : "home-outline"}
+              size={20}
+              color={typeof color === "string" ? color : focused ? "#2563EB" : "#64748B"}
+            />
           ),
         }}
       />
       <Tabs.Screen
         name="search"
         options={{
-          title: "Search",
-          tabBarIcon: ({ color }) => (
-            <Text style={{ fontSize: 18, color }}>🔍</Text>
+          title: "Ask",
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "sparkles" : "sparkles-outline"}
+              size={20}
+              color={typeof color === "string" ? color : focused ? "#2563EB" : "#64748B"}
+            />
           ),
         }}
       />
@@ -204,9 +219,13 @@ const UserLayout = () => {
         name="capture"
         options={{
           title: "",
-          tabBarIcon: () => (
-            <View className="mb-4 h-12 w-12 items-center justify-center rounded-full border-2 border-orbi-bg bg-orbi-primary shadow-lg">
-              <Text className="text-2xl font-bold leading-none text-white">+</Text>
+          tabBarIcon: ({ focused }) => (
+            <View
+              className={`mt-2 h-11 w-11 items-center justify-center rounded-full border-2 border-sky-200 ${
+                focused ? "bg-orbi-primaryDark" : "bg-orbi-primary"
+              }`}
+            >
+              <Ionicons name="add" size={22} color="#FFFFFF" />
             </View>
           ),
         }}
@@ -215,8 +234,12 @@ const UserLayout = () => {
         name="collections"
         options={{
           title: "Collections",
-          tabBarIcon: ({ color }) => (
-            <Text style={{ fontSize: 18, color }}>🗂️</Text>
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "folder" : "folder-outline"}
+              size={20}
+              color={typeof color === "string" ? color : focused ? "#2563EB" : "#64748B"}
+            />
           ),
         }}
       />
@@ -224,8 +247,12 @@ const UserLayout = () => {
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ color }) => (
-            <Text style={{ fontSize: 18, color }}>👤</Text>
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "person" : "person-outline"}
+              size={20}
+              color={typeof color === "string" ? color : focused ? "#2563EB" : "#64748B"}
+            />
           ),
         }}
       />
