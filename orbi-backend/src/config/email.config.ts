@@ -1,7 +1,7 @@
 import nodemailer from 'nodemailer';
 import { env } from './env.js';
 
-export const mailTransporter =
+const mailTransporter =
   env.EMAIL_USER && env.EMAIL_PASS
     ? nodemailer.createTransport({
         service: 'gmail',
@@ -15,3 +15,5 @@ export const mailTransporter =
 export const mailFrom = env.MAIL_FROM ?? env.EMAIL_USER;
 
 export const isMailConfigured = Boolean(mailTransporter && mailFrom);
+
+export default mailTransporter;

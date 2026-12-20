@@ -5,7 +5,7 @@ import { env } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { hashValue, verifyHash } from '../../utils/hash.js';
 import { refreshTokenExpiry, signAccessToken, signRefreshToken, verifyRefreshToken } from '../../utils/jwt.js';
-import { sendMail } from '../../utils/mailer.js';
+import sendMail from '../../utils/mailer.js';
 import { toPublicUser } from '../user/user.mapper.js';
 import { User } from '../user/user.model.js';
 import type {
@@ -53,12 +53,7 @@ export const signup = async (input: SignupInput): Promise<SignupResult> => {
       });
 
 
-      await sendMail({
-        to: input.email,
-        subject: otpData.subject,
-        html: otpData.html,
-        text: otpData.text
-      });
+      await sendMail(input.email, otpData.subject, otpData.html);
   } catch (error) {
     console.error('[auth] Failed to send signup OTP email', error);
     throw ApiError.internal('Unable to send verification email. Please try again.');
@@ -310,12 +305,7 @@ export const forgotPassword = async (input: ForgotPasswordInput): Promise<void> 
       purpose: 'password-reset',
       expiresInMinutes: env.OTP_EXPIRES_IN_MINUTES
     });
-    await sendMail({
-      to: user.email,
-      subject: otpEmail.subject,
-      html: otpEmail.html,
-      text: otpEmail.text
-    });
+    await sendMail(user.email, otpEmail.subject, otpEmail.html);
   } catch (error) {
     console.error('[auth] Failed to send password reset OTP email', error);
   }

@@ -1,41 +1,40 @@
 import { env } from '../config/env.js';
-import { isMailConfigured, mailFrom, mailTransporter } from '../config/nodemailer.config.js';
+import config, { isMailConfigured, mailFrom } from '../config/email.config.js';
 
-export interface SendMailOptions {
-  to: string | string[];
-  subject: string;
-  html?: string;
-  text?: string;
-}
-
-export const sendMail = async (options: SendMailOptions): Promise<void> => {
-  const { to, subject, html, text } = options;
-
+const sendMail = async (email: string, subject: string, message: string): Promise<void> => {
   if (!subject) {
     throw new Error('Email subject is required');
   }
 
-  if (!html && !text) {
-    throw new Error('Email body is required; provide html or text');
+  if (!message) {
+    throw new Error('Email body is required');
   }
 
-  if (!isMailConfigured || !mailTransporter || !mailFrom) {
+  if (!isMailConfigured || !config || !mailFrom) {
     if (env.NODE_ENV !== 'production') {
-      console.log(`[mail] (dev) To: ${Array.isArray(to) ? to.join(', ') : to}, Subject: ${subject}`);
-      if (text) {
-        console.log(`[mail] (dev) Body:\n${text}`);
-      }
+      console.log(`[mail] (dev) To: ${email}, Subject: ${subject}`);
+      console.log(`[mail] (dev) Body:\n${message}`);
       return;
     }
     throw new Error('Email service is not configured');
   }
 
-  const info = await mailTransporter.sendMail({
-    from: { name: env.MAIL_FROM_NAME, address: mailFrom },
-    to,
-    subject,
-    html,
-    text,
-  });
-  console.log(`[mail] Accepted: ${info.accepted.join(', ') || 'none'}, Rejected: ${info.rejected.join(', ') || 'none'}, messageId: ${info.messageId}`);
+  try {
+    const info = await config.sendMail({
+      from: `${env.MAIL_FROM_NAME} <${mailFrom}>`,
+      to: email,
+      subject,
+      html: message,
+    });
+    console.log(`[mail] Accepted: ${info.accepted.join(', ') || 'none'}, Rejected: ${info.rejected.join(', ') || 'none'}, messageId: ${info.messageId}`);
+  } catch (error: unknown) {
+    if (error instanceof Error) {
+      console.error('SendMail Error:', error.message);
+      throw error;
+    }
+    console.error('Unknown Error:', error);
+    throw new Error('Unexpected error in sendMail');
+  }
 };
+
+export default sendMail;
