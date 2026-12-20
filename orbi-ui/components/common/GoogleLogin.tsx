@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
+import { isRunningInExpoGo } from "expo";
 import { router } from "expo-router";
 import Toast from "react-native-toast-message";
 import { Ionicons } from "@expo/vector-icons";
@@ -128,6 +129,15 @@ const GoogleLogin = ({ redirectPath }: GoogleLoginProps) => {
   }, []);
 
   if (Platform.OS !== "web") {
+    // Expo Go lacks RNGoogleSignin. Importing it can fail during module evaluation.
+    if (isRunningInExpoGo()) {
+      return (
+        <AppText className="text-center text-sm text-slate-500">
+          Google Sign-In is unavailable in Expo Go. Use the web app or an Orbi development build.
+        </AppText>
+      );
+    }
+
     const signIn = async () => {
       const clientId = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
       if (!clientId || clientId.startsWith("xxxx")) {
