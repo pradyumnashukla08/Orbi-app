@@ -16,7 +16,7 @@ const sendMail = async (email: string, subject: string, message: string) => {
     }
 
     console.error('Unknown Error:', error);
-    throw new Error('Unexpected error in sendMail');
+    throw new Error('Unexpected error in sendMail', { cause: error });
   }
 };
 
