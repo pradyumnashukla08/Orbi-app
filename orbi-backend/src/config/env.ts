@@ -34,8 +34,6 @@ const envSchema = z
         .transform((value) => value.replace(/\s/g, ''))
         .optional(),
     ),
-    MAIL_FROM: optionalEmail,
-    MAIL_FROM_NAME: z.preprocess(emptyToUndefined, z.string().trim().default('ORBI')),
     GOOGLE_CLIENT_ID: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
     UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(50 * 1024 * 1024),
     AI_PROVIDER: z.enum(['gemini', 'local']).default('gemini'),

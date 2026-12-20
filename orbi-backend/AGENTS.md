@@ -131,9 +131,9 @@ Response shape must stay consistent:
 
 ## Email
 
-- OTP emails go through `src/utils/mailer.ts` using `nodemailer` with Gmail (`service: 'gmail'`).
+- OTP emails go through `src/utils/mailer.ts` (`sendMail(email, subject, html)`, default export) using the Gmail transporter in `src/config/email.config.ts`.
 - Gmail requires a Google App Password, not the account password.
-- `EMAIL_USER` and `EMAIL_PASS` must be set together; when both are empty in development, the OTP is logged to the console instead.
+- `EMAIL_USER` and `EMAIL_PASS` must be set together; send failures are logged as `SendMail Error:`.
 - Never log OTPs in production.
 
 ## Rate limiting

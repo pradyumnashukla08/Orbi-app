@@ -60,8 +60,7 @@ Update `orbi-backend/.env` as needed:
 - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `HASH_SECRET`: 32+ char secrets
 - **Gmail email (for real OTP emails)**:
   1. Enable **2-Step Verification** on your Google account and create an **App Password**.
-  2. Set `EMAIL_USER`, `EMAIL_PASS`, and optionally `MAIL_FROM` in `orbi-backend/.env`.
-  3. *(In `NODE_ENV=development`, if email credentials are not configured, emails are logged to the backend console.)*
+  2. Set `EMAIL_USER` and `EMAIL_PASS` in `orbi-backend/.env`.
 - **Google Sign-In**: Set `GOOGLE_CLIENT_ID` to your Google OAuth 2.0 Web Client ID.
 
 Start the backend:
