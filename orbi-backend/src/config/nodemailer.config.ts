@@ -2,16 +2,16 @@ import nodemailer from 'nodemailer';
 import { env } from './env.js';
 
 export const mailTransporter =
-  (env.SMTP_USER && env.SMTP_PASS) || (env.SMTP_HOST && env.MAIL_FROM)
+  env.EMAIL_USER && env.EMAIL_PASS
     ? nodemailer.createTransport({
-        ...(env.SMTP_HOST ? { host: env.SMTP_HOST, port: env.SMTP_PORT, secure: env.SMTP_SECURE === 'true' } : { service: 'gmail' }),
-        auth: env.SMTP_USER && env.SMTP_PASS ? {
-          user: env.SMTP_USER,
-          pass: env.SMTP_PASS,
-        } : undefined,
+        service: 'gmail',
+        auth: {
+          user: env.EMAIL_USER,
+          pass: env.EMAIL_PASS,
+        },
       })
     : null;
 
-export const mailFrom = env.MAIL_FROM ?? env.SMTP_USER;
+export const mailFrom = env.MAIL_FROM ?? env.EMAIL_USER;
 
 export const isMailConfigured = Boolean(mailTransporter && mailFrom);

@@ -131,9 +131,9 @@ Response shape must stay consistent:
 
 ## Email
 
-- OTP emails go through `src/utils/mailer.ts` using `nodemailer` and SMTP.
+- OTP emails go through `src/utils/mailer.ts` using `nodemailer` with Gmail (`service: 'gmail'`).
 - Gmail requires a Google App Password, not the account password.
-- `SMTP_USER` and `SMTP_PASS` must be set together; when both are empty in development, the OTP is logged to the console instead.
+- `EMAIL_USER` and `EMAIL_PASS` must be set together; when both are empty in development, the OTP is logged to the console instead.
 - Never log OTPs in production.
 
 ## Rate limiting

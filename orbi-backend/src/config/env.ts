@@ -26,11 +26,8 @@ const envSchema = z
     RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
     AUTH_RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().positive().default(15),
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
-    SMTP_HOST: z.preprocess(emptyToUndefined, z.string().trim().optional()),
-    SMTP_PORT: z.coerce.number().int().positive().default(587),
-    SMTP_SECURE: z.enum(['true', 'false']).default('false'),
-    SMTP_USER: optionalEmail,
-    SMTP_PASS: z.preprocess(
+    EMAIL_USER: optionalEmail,
+    EMAIL_PASS: z.preprocess(
       emptyToUndefined,
       z
         .string()
@@ -61,11 +58,11 @@ const envSchema = z
     WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
   })
   .superRefine((value, ctx) => {
-    if (Boolean(value.SMTP_USER) !== Boolean(value.SMTP_PASS)) {
+    if (Boolean(value.EMAIL_USER) !== Boolean(value.EMAIL_PASS)) {
       ctx.addIssue({
         code: 'custom',
-        path: ['SMTP_USER'],
-        message: 'SMTP_USER and SMTP_PASS must be set together',
+        path: ['EMAIL_USER'],
+        message: 'EMAIL_USER and EMAIL_PASS must be set together',
       });
     }
   });

@@ -58,10 +58,10 @@ copy .env.example .env
 Update `orbi-backend/.env` as needed:
 - `MONGODB_URI`: MongoDB connection string (default `mongodb://127.0.0.1:27017/orbi`)
 - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `HASH_SECRET`: 32+ char secrets
-- **Gmail SMTP (for real OTP emails)**:
+- **Gmail email (for real OTP emails)**:
   1. Enable **2-Step Verification** on your Google account and create an **App Password**.
-  2. Set `SMTP_USER`, `SMTP_PASS`, and `MAIL_FROM` in `orbi-backend/.env`.
-  3. *(In `NODE_ENV=development`, if SMTP credentials are not configured, emails are logged to the backend console.)*
+  2. Set `EMAIL_USER`, `EMAIL_PASS`, and optionally `MAIL_FROM` in `orbi-backend/.env`.
+  3. *(In `NODE_ENV=development`, if email credentials are not configured, emails are logged to the backend console.)*
 - **Google Sign-In**: Set `GOOGLE_CLIENT_ID` to your Google OAuth 2.0 Web Client ID.
 
 Start the backend:
@@ -119,7 +119,7 @@ npx expo export --platform web
 ## What Was Fixed & Updated
 
 ### 1. Authentication, OTP & Email Delivery
-- **Dev & SMTP mail handling** ([orbi-backend/src/utils/mailer.ts](orbi-backend/src/utils/mailer.ts), [orbi-backend/src/config/env.ts](orbi-backend/src/config/env.ts)): Restored non-production dev fallback logging when SMTP is unconfigured, handled empty `SMTP_HOST`, and added SMTP `Accepted`/`Rejected`/`messageId` logging. Configured Gmail App Password SMTP in `orbi-backend/.env`.
+- **Dev & SMTP mail handling** ([orbi-backend/src/utils/mailer.ts](orbi-backend/src/utils/mailer.ts), [orbi-backend/src/config/env.ts](orbi-backend/src/config/env.ts)): Restored non-production dev fallback logging when email is unconfigured and added SMTP `Accepted`/`Rejected`/`messageId` logging. Gmail (`service: 'gmail'`) is configured via `EMAIL_USER`/`EMAIL_PASS` (Google App Password) in `orbi-backend/.env`.
 - **Unverified account resend & lockout fix** ([orbi-backend/src/modules/auth/auth.service.ts](orbi-backend/src/modules/auth/auth.service.ts), [orbi-ui/app/signup.tsx](orbi-ui/app/signup.tsx)): Re-submitting signup for an existing unverified (`isVerified: false`) local account now issues a fresh OTP instead of failing with `409 Conflict`. Added OTP format validation, **"Change email"**, and **"Resend code"** actions on the signup screen.
 - **Login & Google Sign-In UX** ([orbi-ui/app/login.tsx](orbi-ui/app/login.tsx), [orbi-ui/components/common/GoogleLogin.tsx](orbi-ui/components/common/GoogleLogin.tsx)): Surfaced real server/network errors via `clientCatchError`, styled the native Google button, and handled Expo Go missing native module / placeholder client IDs gracefully.
 
