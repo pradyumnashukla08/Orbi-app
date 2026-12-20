@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: orbi-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: orbi-backend
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: HASH_SECRET
+        generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        value: 740522020694-gvppo5icnoue9hj6781gr6cf3d91jpo6.apps.googleusercontent.com
+      - key: CORS_ORIGIN
+        value: http://localhost:8081
+      - key: AI_PROVIDER
+        value: local
+      - key: REDIS_ENABLED
+        value: "false"
+      - key: VECTOR_SEARCH_ENABLED
+        value: "false"

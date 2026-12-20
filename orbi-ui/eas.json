@@ -1,0 +1,19 @@
+{
+  "cli": { "appVersionSource": "local" },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "environment": "preview",
+      "android": { "buildType": "apk" },
+      "env": {
+        "EXPO_PUBLIC_GOOGLE_CLIENT_ID": "740522020694-gvppo5icnoue9hj6781gr6cf3d91jpo6.apps.googleusercontent.com"
+      }
+    },
+    "lan": {
+      "extends": "preview",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "http://192.168.1.9:3000"
+      }
+    }
+  }
+}

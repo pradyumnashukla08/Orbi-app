@@ -1,6 +1,7 @@
 {
   "expo": {
-    "name": "orbi-ui",
+    "name": "Orbi",
+    "owner": "pradyumnashukla",
     "slug": "orbi-ui",
     "scheme": "orbi-ui",
     "version": "1.0.0",
@@ -11,6 +12,8 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.orbiinformation.orbi",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -23,6 +26,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "./plugins/withLanApi.js",
       "expo-router",
       [
         "expo-image-picker",
