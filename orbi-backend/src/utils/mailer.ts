@@ -4,7 +4,7 @@ import { env } from '../config/env.js';
 const sendMail = async (email: string, subject: string, message: string) => {
   try {
     return await config.sendMail({
-      from: `Orbi <${env.EMAIL_USER}>`,
+      from: env.EMAIL_USER,
       to: email,
       subject,
       html: message,
