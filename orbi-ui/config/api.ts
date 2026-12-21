@@ -25,9 +25,14 @@ const host =
   Platform.OS === "android" && (rawHost === "localhost" || rawHost === "127.0.0.1")
     ? "10.0.2.2"
     : rawHost;
+const DEFAULT_PROD_ORIGIN = "https://orbi-app.onrender.com";
 const configuredOrigin = process.env.EXPO_PUBLIC_API_URL?.trim();
 if (!configuredOrigin) {
-  console.log(`[api] EXPO_PUBLIC_API_URL not set; using detected host ${host}:3000`);
+  console.log(
+    __DEV__
+      ? `[api] EXPO_PUBLIC_API_URL not set; using detected host ${host}:3000`
+      : `[api] EXPO_PUBLIC_API_URL not set; using ${DEFAULT_PROD_ORIGIN}`
+  );
 }
 const normalizeOrigin = (value: string): string => {
   const cleaned = value.replace(/\/+$/, "");
@@ -35,7 +40,8 @@ const normalizeOrigin = (value: string): string => {
     ? cleaned.replace(/^(https?):\/\/(?:localhost|127\.0\.0\.1)(?=:|\/|$)/, "$1://10.0.2.2")
     : cleaned;
 };
-const origin = normalizeOrigin(configuredOrigin || `http://${host}:3000`);
+const fallbackOrigin = __DEV__ ? `http://${host}:3000` : DEFAULT_PROD_ORIGIN;
+const origin = normalizeOrigin(configuredOrigin || fallbackOrigin);
 
 export const resolveMediaUri = (uri?: string | null): string | undefined => {
   if (!uri) return undefined;
@@ -51,7 +57,7 @@ export const resolveMediaUri = (uri?: string | null): string | undefined => {
 
 const api = axios.create({
   baseURL: `${origin}/api/v1`,
-  timeout: 12000,
+  timeout: 45000,
   headers: {
     "Content-Type": "application/json",
   },

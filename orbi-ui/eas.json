@@ -6,6 +6,16 @@
       "environment": "preview",
       "android": { "buildType": "apk" },
       "env": {
+        "EXPO_PUBLIC_API_URL": "https://orbi-app.onrender.com",
+        "EXPO_PUBLIC_GOOGLE_CLIENT_ID": "740522020694-gvppo5icnoue9hj6781gr6cf3d91jpo6.apps.googleusercontent.com"
+      }
+    },
+    "production": {
+      "distribution": "internal",
+      "environment": "production",
+      "android": { "buildType": "apk" },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://orbi-app.onrender.com",
         "EXPO_PUBLIC_GOOGLE_CLIENT_ID": "740522020694-gvppo5icnoue9hj6781gr6cf3d91jpo6.apps.googleusercontent.com"
       }
     },

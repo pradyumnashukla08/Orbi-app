@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { SavedFile } from "../../types/file";
 
 export type CaptureType = "note" | "link" | "image" | "voice" | "file";
 
@@ -94,6 +95,7 @@ export type UserState = {
   ) => void;
   addCollection: (newCollection: Collection) => void;
   updateItemByJobId: (jobId: string, patch: Partial<Pick<BrainItem, "jobStatus" | "jobError" | "remoteId" | "snippet">>) => void;
+  syncFromRemoteFiles: (files: SavedFile[]) => void;
 };
 
 const INITIAL_ITEMS: BrainItem[] = [
@@ -424,6 +426,108 @@ export const useUserStore = create<UserState>()(
             item.jobId === jobId ? { ...item, ...patch } : item
           ),
         })),
+
+      syncFromRemoteFiles: (files: SavedFile[]) =>
+        set((state) => {
+          const existingByRemoteId = new Map<string, BrainItem>();
+          for (const item of state.items) {
+            if (item.remoteId) {
+              existingByRemoteId.set(item.remoteId, item);
+            }
+          }
+
+          const remoteItems: BrainItem[] = files.map((file) => {
+            const existing = existingByRemoteId.get(file.id);
+            const mime = file.mimeType.toLowerCase();
+            const inferredType: CaptureType = mime.startsWith("image/")
+              ? "image"
+              : mime.startsWith("audio/")
+                ? "voice"
+                : mime.startsWith("text/")
+                  ? "note"
+                  : "file";
+
+            return {
+              id: existing?.id ?? `remote-${file.id}`,
+              title: file.title,
+              type: existing?.type ?? inferredType,
+              snippet:
+                file.summary ||
+                existing?.snippet ||
+                `${file.collection} • ${file.mimeType}`,
+              timestamp: new Date(file.createdAt).toLocaleDateString(),
+              collection: file.collection,
+              tags:
+                file.tags.length > 0
+                  ? file.tags
+                  : existing?.tags ?? [inferredType],
+              localUri: existing?.localUri,
+              mediaUrl: file.url,
+              mimeType: file.mimeType,
+              remoteId: file.id,
+              uploadStatus: "uploaded",
+              jobId: existing?.jobId,
+              jobStatus:
+                file.processingStatus === "ready"
+                  ? "DONE"
+                  : file.processingStatus === "failed"
+                    ? "FAILED"
+                    : existing?.jobStatus,
+            };
+          });
+
+          const syncedRemoteIds = new Set(files.map((f) => f.id));
+          const syncedClientKeys = new Set(
+            files.map(
+              (f) => `${f.collection.trim().toLowerCase()}::${f.title.trim().toLowerCase()}`
+            )
+          );
+          const seedIds = new Set(["item-1", "item-2", "item-3", "item-4", "item-5"]);
+
+          const localOnlyItems = state.items.filter((item) => {
+            if (seedIds.has(item.id)) return false;
+            if (item.remoteId && syncedRemoteIds.has(item.remoteId)) return false;
+            if (item.remoteId && !syncedRemoteIds.has(item.remoteId)) return false;
+            const key = `${item.collection.trim().toLowerCase()}::${item.title.trim().toLowerCase()}`;
+            if (syncedClientKeys.has(key)) return false;
+            return true;
+          });
+
+          const mergedItems = [...localOnlyItems, ...remoteItems];
+
+          const countMap = new Map<string, number>();
+          for (const item of mergedItems) {
+            const key = item.collection.trim().toLowerCase();
+            countMap.set(key, (countMap.get(key) ?? 0) + 1);
+          }
+
+          const updatedCollections = state.collections.map((col) => ({
+            ...col,
+            count: countMap.get(col.name.toLowerCase()) ?? 0,
+          }));
+          const knownNames = new Set(updatedCollections.map((c) => c.name.toLowerCase()));
+          for (const item of mergedItems) {
+            const lower = item.collection.trim().toLowerCase();
+            if (lower && !knownNames.has(lower)) {
+              knownNames.add(lower);
+              updatedCollections.push({
+                id: `col-${lower}`,
+                name: item.collection,
+                count: countMap.get(lower) ?? 1,
+                emoji: "📁",
+                accentColor: "#2563EB",
+              });
+            }
+          }
+
+          const readyCount = files.filter((f) => f.processingStatus === "ready").length;
+
+          return {
+            items: mergedItems,
+            collections: updatedCollections,
+            aiProcessedCount: readyCount,
+          };
+        }),
     }),
     {
       name: "orbi-user-storage",

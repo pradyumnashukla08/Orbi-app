@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
@@ -8,10 +8,13 @@ import Card from "../../components/common/Card";
 import ScreenHeader from "../../components/common/ScreenHeader";
 import AdminAuditCard from "../../components/admin/AdminAuditCard";
 import AdminAuditSkeleton from "../../components/admin/AdminAuditSkeleton";
+import api from "../../config/api";
+import clientCatchError from "../../config/clientCatchError";
 import { useAdminStore } from "../../stores/admin/useAdminStore";
 
 const AdminDashboard = () => {
-  const { metrics, auditLogs, selectedSeverity, setSelectedSeverity } = useAdminStore();
+  const { metrics, auditLogs, selectedSeverity, setSelectedSeverity, setSystemHealth, prependLog } =
+    useAdminStore();
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isScanning, setIsScanning] = useState<boolean>(false);
 
@@ -20,15 +23,51 @@ const AdminDashboard = () => {
     return log.severity === selectedSeverity;
   });
 
+  const checkBackendHealth = useCallback(
+    async (actionLabel: string) => {
+      const response = await api.get<{
+        data?: {
+          status?: string;
+          database?: string;
+          email?: { configured?: boolean };
+          uptime?: number;
+        };
+      }>("/health");
+      const health = response.data.data;
+      const isOk = health?.status === "ok" && health?.database === "connected";
+      setSystemHealth(isOk ? "Optimal" : "Degraded");
+      prependLog({
+        id: `log-${Date.now()}`,
+        action: actionLabel,
+        actor: "render-api",
+        target: `DB: ${health?.database ?? "unknown"} • Email: ${health?.email?.configured ? "ready" : "unset"}`,
+        timestamp: new Date().toLocaleTimeString(),
+        severity: isOk ? "info" : "warning",
+        ipAddress: `uptime ${Math.round(health?.uptime ?? 0)}s`,
+      });
+      return health;
+    },
+    [prependLog, setSystemHealth]
+  );
+
+  useEffect(() => {
+    void checkBackendHealth("Initial Backend Health Check").catch(() => {
+      setSystemHealth("Degraded");
+    });
+  }, [checkBackendHealth, setSystemHealth]);
+
   const handleRefresh = async () => {
     setIsLoading(true);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 800));
+      const health = await checkBackendHealth("Backend Health Synchronized");
       Toast.show({
         type: "success",
-        text1: "Audit Logs Synchronized",
-        text2: "Latest 25 system events fetched from cluster.",
+        text1: "Backend Connected",
+        text2: `Status: ${health?.status ?? "ok"} • DB: ${health?.database ?? "connected"}`,
       });
+    } catch (error: unknown) {
+      setSystemHealth("Degraded");
+      clientCatchError(error);
     } finally {
       setIsLoading(false);
     }
@@ -37,12 +76,15 @@ const AdminDashboard = () => {
   const handleTriggerSecurityScan = async () => {
     setIsScanning(true);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      const health = await checkBackendHealth("API Health & Config Probe");
       Toast.show({
         type: "success",
-        text1: "Security Scan Complete",
-        text2: "0 vulnerabilities found across all active pods.",
+        text1: "Probe Complete",
+        text2: `Database ${health?.database ?? "connected"} • Email ${health?.email?.configured ? "configured" : "pending"}`,
       });
+    } catch (error: unknown) {
+      setSystemHealth("Degraded");
+      clientCatchError(error);
     } finally {
       setIsScanning(false);
     }

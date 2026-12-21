@@ -14,6 +14,7 @@ import clientCatchError from "../../config/clientCatchError";
 import { useUserStore } from "../../stores/user/useUserStore";
 import type { CaptureType } from "../../stores/user/useUserStore";
 import { queueMediaCapture } from "../../sync/queue";
+import { saveTextMemoryWithSync } from "../../sync/remoteSync";
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
@@ -71,7 +72,7 @@ const CAPTURE_MODES: {
 ];
 
 const Capture = () => {
-  const { addItem, collections } = useUserStore();
+  const { collections } = useUserStore();
   const [selectedType, setSelectedType] = useState<CaptureType>("image");
   const [asset, setAsset] = useState<PendingAsset | null>(null);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -326,23 +327,24 @@ const Capture = () => {
           text2: `Uploading to ${selectedCollection} in the background.`,
         });
       } else {
-        const itemTitle = `${activeMode.label} (${new Date().toLocaleTimeString([], {
+        const timeLabel = new Date().toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
-        })})`;
+        });
+        const itemTitle = `${activeMode.label} (${timeLabel})`;
 
-        addItem({
+        await saveTextMemoryWithSync({
           title: itemTitle,
-          type: selectedType,
-          snippet: `Saved ${activeMode.label.toLowerCase()} in ${selectedCollection}`,
           collection: selectedCollection,
+          text: `Saved ${activeMode.label.toLowerCase()} in ${selectedCollection} at ${timeLabel}`,
+          type: selectedType,
           tags: [selectedType.toLowerCase()],
         });
 
         Toast.show({
           type: "success",
           text1: "Memory Saved",
-          text2: `Added to ${selectedCollection}.`,
+          text2: `Saved to ${selectedCollection}.`,
         });
       }
 

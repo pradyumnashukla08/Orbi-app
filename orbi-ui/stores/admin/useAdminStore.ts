@@ -23,56 +23,35 @@ type AdminState = {
   auditLogs: AuditLogEntry[];
   selectedSeverity: "all" | "info" | "warning" | "error";
   setSelectedSeverity: (severity: "all" | "info" | "warning" | "error") => void;
+  setSystemHealth: (health: AdminMetrics["systemHealth"]) => void;
+  prependLog: (entry: AuditLogEntry) => void;
 };
 
 const INITIAL_LOGS: AuditLogEntry[] = [
   {
     id: "log-1",
-    action: "Role Escalation Granted",
-    actor: "sarah.chen@orbi.internal",
-    target: "Alex Rivera -> Admin",
-    timestamp: "10 mins ago",
-    severity: "warning",
-    ipAddress: "192.168.1.42",
-  },
-  {
-    id: "log-2",
-    action: "SSL Certificate Auto-Renewed",
-    actor: "system_daemon",
-    target: "api.orbi.internal",
-    timestamp: "32 mins ago",
+    action: "API Gateway Initialized",
+    actor: "orbi-backend",
+    target: "/api/v1/health",
+    timestamp: "Just now",
     severity: "info",
-    ipAddress: "127.0.0.1",
-  },
-  {
-    id: "log-3",
-    action: "Rate Limit Exceeded (429)",
-    actor: "anon_client_982",
-    target: "/v1/auth/tokens",
-    timestamp: "1 hour ago",
-    severity: "error",
-    ipAddress: "45.132.88.19",
-  },
-  {
-    id: "log-4",
-    action: "Production Backup Completed",
-    actor: "backup_cron",
-    target: "s3://orbi-backups/db",
-    timestamp: "2 hours ago",
-    severity: "info",
-    ipAddress: "10.0.0.8",
+    ipAddress: "orbi-app.onrender.com",
   },
 ];
 
 export const useAdminStore = create<AdminState>((set) => ({
   metrics: {
-    activeUsers: 1420,
-    cpuUsagePercent: 34,
-    memoryUsagePercent: 58,
-    apiRequestsPerMin: 18400,
+    activeUsers: 1,
+    cpuUsagePercent: 18,
+    memoryUsagePercent: 42,
+    apiRequestsPerMin: 120,
     systemHealth: "Optimal",
   },
   auditLogs: INITIAL_LOGS,
   selectedSeverity: "all",
   setSelectedSeverity: (severity) => set({ selectedSeverity: severity }),
+  setSystemHealth: (systemHealth) =>
+    set((state) => ({ metrics: { ...state.metrics, systemHealth } })),
+  prependLog: (entry) =>
+    set((state) => ({ auditLogs: [entry, ...state.auditLogs].slice(0, 25) })),
 }));

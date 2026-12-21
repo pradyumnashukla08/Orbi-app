@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { BackHandler, Pressable, ScrollView, View } from "react-native";
+import { BackHandler, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import Toast from "react-native-toast-message";
@@ -16,6 +16,7 @@ import VoiceAssistantModal from "../../components/user/VoiceAssistantModal";
 import type { BrainItem, CaptureType } from "../../stores/user/useUserStore";
 import { useUserStore } from "../../stores/user/useUserStore";
 import { useDeviceFilesStore } from "../../stores/user/useDeviceFilesStore";
+import { saveTextMemoryWithSync, syncRemoteMemories } from "../../sync/remoteSync";
 import type { SavedFile } from "../../types/file";
 
 const QUICK_ACTIONS: {
@@ -72,7 +73,8 @@ const Home = () => {
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [previewFile, setPreviewFile] = useState<SavedFile | null>(null);
   const [voiceModalVisible, setVoiceModalVisible] = useState(false);
-  const { userName, items, collections, aiProcessedCount, addItem, setSearchQuery, isAuthenticated, hasHydrated } =
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const { userName, items, collections, aiProcessedCount, setSearchQuery, isAuthenticated, hasHydrated, accessToken } =
     useUserStore();
   const deviceFilesCount = useDeviceFilesStore((state) => state.files.length);
 
@@ -94,6 +96,10 @@ const Home = () => {
 
   useFocusEffect(
     useCallback(() => {
+      if (accessToken) {
+        void syncRemoteMemories();
+      }
+
       const onBackPress = () => {
         BackHandler.exitApp();
         return true;
@@ -101,8 +107,18 @@ const Home = () => {
 
       const subscription = BackHandler.addEventListener("hardwareBackPress", onBackPress);
       return () => subscription.remove();
-    }, [])
+    }, [accessToken])
   );
+
+  const handleRefresh = async () => {
+    if (!accessToken) return;
+    setIsRefreshing(true);
+    try {
+      await syncRemoteMemories();
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   const handleQuickCapture = (type: CaptureType, label: string) => {
     if (type === "image" || type === "voice") {
@@ -110,21 +126,22 @@ const Home = () => {
       return;
     }
 
-    addItem({
+    const timeLabel = new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    void saveTextMemoryWithSync({
       title: `Quick ${label} Entry`,
-      type,
-      snippet: `Saved at ${new Date().toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      })}`,
       collection: "Ideas",
+      text: `Saved via Quick ${label} at ${timeLabel}`,
+      type,
       tags: ["quick", type],
     });
 
     Toast.show({
       type: "success",
       text1: `${label} Saved`,
-      text2: "Added to Ideas collection.",
+      text2: accessToken ? "Syncing to Ideas collection." : "Added to Ideas collection.",
     });
   };
 
@@ -151,6 +168,14 @@ const Home = () => {
         contentContainerStyle={{ paddingBottom: 96 }}
         showsVerticalScrollIndicator={false}
         className="flex-1 px-5"
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => void handleRefresh()}
+            tintColor="#2563EB"
+            colors={["#2563EB"]}
+          />
+        }
       >
         {/* Top Brand + Profile Bar */}
         <View className="flex-row items-center justify-between pb-3 pt-3">

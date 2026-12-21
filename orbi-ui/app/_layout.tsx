@@ -7,6 +7,7 @@ import Toast from "react-native-toast-message";
 import toastConfig from "../config/toastConfig";
 import { registerBackgroundSync } from "../sync/background";
 import { scanAllDeviceSources, syncDeviceIndexToBackend } from "../sync/deviceScanner";
+import { syncRemoteMemories } from "../sync/remoteSync";
 import { syncOutbox } from "../sync/upload";
 import { pauseAllJobPolling, resumeAllJobPolling, syncJobPollingFromStore, stopJobPolling } from "../sync/jobPolling";
 import "../global.css";
@@ -15,6 +16,7 @@ const RootLayout = () => {
   useEffect(() => {
     void registerBackgroundSync();
     void syncOutbox();
+    void syncRemoteMemories();
     syncJobPollingFromStore();
     void useDeviceFilesStore.getState().hydrateDeviceFiles().then(() => scanAllDeviceSources());
 
@@ -27,6 +29,7 @@ const RootLayout = () => {
       previousState = state;
       if (shouldFlush) {
         void syncOutbox();
+        void syncRemoteMemories();
         void syncDeviceIndexToBackend();
       }
     });
@@ -34,6 +37,7 @@ const RootLayout = () => {
     const onAppState = (state: AppStateStatus) => {
       if (state === "active") {
         void syncOutbox();
+        void syncRemoteMemories();
         void scanAllDeviceSources();
         resumeAllJobPolling();
       } else pauseAllJobPolling();
