@@ -149,15 +149,55 @@ const GoogleLogin = ({ redirectPath }: GoogleLoginProps) => {
         return;
       }
       try {
-        const { GoogleSignin, isSuccessResponse } = await import("@react-native-google-signin/google-signin");
-        GoogleSignin.configure({ webClientId: clientId, iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID });
-        if (Platform.OS === "android") await GoogleSignin.hasPlayServices();
+        const { GoogleSignin, isSuccessResponse } = await import(
+          "@react-native-google-signin/google-signin"
+        );
+        const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim() || undefined;
+        GoogleSignin.configure({ webClientId: clientId, iosClientId });
+        if (Platform.OS === "android") await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
         const response = await GoogleSignin.signIn();
-        if (isSuccessResponse(response) && response.data.idToken) {
+        if (isSuccessResponse(response)) {
+          if (!response.data.idToken) {
+            Toast.show({
+              type: "error",
+              text1: "Google Sign-In",
+              text2: "Google did not return an ID token. Check webClientId configuration.",
+            });
+            return;
+          }
           await handleCredentialResponse({ credential: response.data.idToken });
+          return;
+        }
+        const errorCode = (response as { type?: string }).type;
+        if (errorCode === "cancelled") {
+          return;
         }
       } catch (error) {
-        const message = error instanceof Error ? error.message : "";
+        const err = error as { code?: string; message?: string };
+        const message = err?.message ?? (error instanceof Error ? error.message : "");
+        const code = err?.code;
+        if (code === "SIGN_IN_CANCELLED" || code === "-5") {
+          return;
+        }
+        if (code === "IN_PROGRESS") {
+          return;
+        }
+        if (code === "PLAY_SERVICES_NOT_AVAILABLE") {
+          Toast.show({
+            type: "error",
+            text1: "Google Play Services Required",
+            text2: "Please update or enable Google Play Services on this device.",
+          });
+          return;
+        }
+        if (code === "10" || message.includes("DEVELOPER_ERROR")) {
+          Toast.show({
+            type: "error",
+            text1: "Google OAuth Setup Needed",
+            text2: "Add Android package com.orbiinformation.orbi and EAS SHA-1 in Google Cloud Console.",
+          });
+          return;
+        }
         if (message.includes("RNGoogleSignin") || message.includes("TurboModuleRegistry")) {
           Toast.show({
             type: "info",

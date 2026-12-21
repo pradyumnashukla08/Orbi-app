@@ -18,7 +18,7 @@ export const getHealthStatus = (): HealthStatus => {
     database: database ? 'connected' : 'disconnected',
     email: {
       configured: isEmailConfigured,
-      user: maskEmail(env.EMAIL_USER),
+      user: maskEmail(env.EMAIL_USER) ?? (env.RESEND_API_KEY ? 'resend' : null),
     },
     uptime: Number(process.uptime().toFixed(3)),
     timestamp: new Date().toISOString(),

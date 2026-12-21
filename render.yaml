@@ -23,6 +23,10 @@ services:
         generateValue: true
       - key: GOOGLE_CLIENT_ID
         value: 740522020694-gvppo5icnoue9hj6781gr6cf3d91jpo6.apps.googleusercontent.com
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM
+        value: Orbi <onboarding@resend.dev>
       - key: EMAIL_USER
         sync: false
       - key: EMAIL_PASS
