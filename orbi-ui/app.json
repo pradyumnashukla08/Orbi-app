@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Orbi",
-    "owner": "pradyumnashukla",
+    "owner": "vivek_3795",
     "slug": "orbi-ui",
     "scheme": "orbi-ui",
     "version": "1.0.0",
@@ -48,9 +48,23 @@
         {
           "photosPermission": "Allow ORBI to access photos and videos you choose to organize.",
           "savePhotosPermission": "Allow ORBI to save images you choose to your device.",
-          "granularPermissions": ["photo", "video", "audio"]
+          "granularPermissions": [
+            "photo",
+            "video",
+            "audio"
+          ]
         }
       ]
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "93361c07-601c-41f5-8535-a89a02cc3ca5"
+      }
+    }
   }
 }
