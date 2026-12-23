@@ -9,9 +9,7 @@ const sendViaResend = async (
   subject: string,
   html: string,
 ): Promise<void> => {
-  const from =
-    env.RESEND_FROM ||
-    (env.EMAIL_USER ? `Orbi <${env.EMAIL_USER}>` : DEFAULT_RESEND_FROM);
+  const from = env.RESEND_FROM || DEFAULT_RESEND_FROM;
 
   const response = await fetch(RESEND_ENDPOINT, {
     method: 'POST',
@@ -36,13 +34,12 @@ const sendViaResend = async (
 
 const sendMail = async (email: string, subject: string, message: string) => {
   try {
-    if (env.RESEND_API_KEY) {
-      await sendViaResend(email, subject, message);
-      return;
-    }
-
     if (!env.EMAIL_USER || !env.EMAIL_PASS) {
-      throw new Error('No email provider configured (set RESEND_API_KEY or EMAIL_USER/EMAIL_PASS)');
+      if (env.RESEND_API_KEY) {
+        await sendViaResend(email, subject, message);
+        return;
+      }
+      throw new Error('No email provider configured (set EMAIL_USER/EMAIL_PASS or RESEND_API_KEY)');
     }
 
     return await config.sendMail({
