@@ -21,6 +21,7 @@ const envSchema = z
     JWT_ACCESS_EXPIRES_IN_SECONDS: z.coerce.number().int().positive().default(900),
     JWT_REFRESH_EXPIRES_IN_SECONDS: z.coerce.number().int().positive().default(604800),
     OTP_EXPIRES_IN_MINUTES: z.coerce.number().int().positive().default(10),
+    TEST_OTP: z.preprocess(emptyToUndefined, z.string().regex(/^\d{6}$/, 'TEST_OTP must be 6 digits').optional()),
     BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(8).max(15).default(10),
     RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().positive().default(15),
     RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
