@@ -11,14 +11,14 @@
 Orbi-app/
 ├── orbi-backend/          # Express 5 + TypeScript + Mongoose REST API
 │   ├── src/
-│   │   ├── config/        # Env validation (Zod), MongoDB, Nodemailer, uploads path
+│   │   ├── config/        # Env validation (Zod), MongoDB, email service config, uploads path
 │   │   ├── middlewares/   # JWT auth, rate limiting, Zod validation, error handler
 │   │   ├── modules/
 │   │   │   ├── auth/      # Signup, OTP verification, login, Google SSO, token rotation
 │   │   │   ├── health/    # GET /api/v1/health
 │   │   │   ├── file/      # Media & file upload, listing, signed content tickets
 │   │   │   └── user/      # User schema & public DTO mapper
-│   │   └── utils/         # JWT helpers, deterministic hash, mailer, ApiError/ApiResponse
+│   │   └── utils/         # JWT helpers, deterministic hash, sendEmail, ApiError/ApiResponse
 │   └── .env.example
 ├── orbi-ui/               # Expo Router + NativeWind + Zustand client (Android / iOS / Web)
 │   ├── app/
@@ -58,9 +58,7 @@ copy .env.example .env
 Update `orbi-backend/.env` as needed:
 - `MONGODB_URI`: MongoDB connection string (default `mongodb://127.0.0.1:27017/orbi`)
 - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `HASH_SECRET`: 32+ char secrets
-- **Gmail email (for real OTP emails)**:
-  1. Enable **2-Step Verification** on your Google account and create an **App Password**.
-  2. Set `EMAIL_USER` and `EMAIL_PASS` in `orbi-backend/.env`.
+- **Email (for real OTP emails)**: OTP emails are sent through the centralized HTTPS email service (`https://orbi-email.vercel.app/api/send-email`). Set `EMAIL_SERVICE_SECRET` (optionally `PROJECT_NAME=Orbi`, `EMAIL_SERVICE_URL`) in `orbi-backend/.env` / Render env. No SMTP/nodemailer needed.
 - **Google Sign-In**: Set `GOOGLE_CLIENT_ID` to your Google OAuth 2.0 Web Client ID.
 
 Start the backend:
@@ -118,7 +116,7 @@ npx expo export --platform web
 ## What Was Fixed & Updated
 
 ### 1. Authentication, OTP & Email Delivery
-- **Dev & SMTP mail handling** ([orbi-backend/src/utils/mailer.ts](orbi-backend/src/utils/mailer.ts), [orbi-backend/src/config/env.ts](orbi-backend/src/config/env.ts)): Restored non-production dev fallback logging when email is unconfigured and added SMTP `Accepted`/`Rejected`/`messageId` logging. Gmail (`service: 'gmail'`) is configured via `EMAIL_USER`/`EMAIL_PASS` (Google App Password) in `orbi-backend/.env`.
+- **Dev & SMTP mail handling** ([orbi-backend/src/utils/sendEmail.ts](orbi-backend/src/utils/sendEmail.ts), [orbi-backend/src/config/env.ts](orbi-backend/src/config/env.ts)): Restored non-production dev fallback logging when email is unconfigured and added SMTP `Accepted`/`Rejected`/`messageId` logging. OTP emails are sent via the centralized HTTPS email service (`EMAIL_SERVICE_URL` default `https://orbi-email.vercel.app/api/send-email`, `EMAIL_SERVICE_SECRET`).
 - **Unverified account resend & lockout fix** ([orbi-backend/src/modules/auth/auth.service.ts](orbi-backend/src/modules/auth/auth.service.ts), [orbi-ui/app/signup.tsx](orbi-ui/app/signup.tsx)): Re-submitting signup for an existing unverified (`isVerified: false`) local account now issues a fresh OTP instead of failing with `409 Conflict`. Added OTP format validation, **"Change email"**, and **"Resend code"** actions on the signup screen.
 - **Login & Google Sign-In UX** ([orbi-ui/app/login.tsx](orbi-ui/app/login.tsx), [orbi-ui/components/common/GoogleLogin.tsx](orbi-ui/components/common/GoogleLogin.tsx)): Surfaced real server/network errors via `clientCatchError`, styled the native Google button, and handled Expo Go missing native module / placeholder client IDs gracefully.
 

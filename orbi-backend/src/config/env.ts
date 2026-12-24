@@ -4,11 +4,6 @@ import { z } from 'zod';
 const emptyToUndefined = (value: unknown): unknown =>
   typeof value === 'string' && value.trim() === '' ? undefined : value;
 
-const optionalEmail = z.preprocess(
-  emptyToUndefined,
-  z.string().trim().pipe(z.email('Must be a valid email address')).optional(),
-);
-
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -21,22 +16,14 @@ const envSchema = z
     JWT_ACCESS_EXPIRES_IN_SECONDS: z.coerce.number().int().positive().default(900),
     JWT_REFRESH_EXPIRES_IN_SECONDS: z.coerce.number().int().positive().default(604800),
     OTP_EXPIRES_IN_MINUTES: z.coerce.number().int().positive().default(10),
-    TEST_OTP: z.preprocess(emptyToUndefined, z.string().regex(/^\d{6}$/, 'TEST_OTP must be 6 digits').optional()),
     BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(8).max(15).default(10),
     RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().positive().default(15),
     RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
     AUTH_RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().positive().default(15),
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
-    EMAIL_USER: optionalEmail,
-    EMAIL_PASS: z.preprocess(
-      emptyToUndefined,
-      z
-        .string()
-        .transform((value) => value.replace(/\s/g, ''))
-        .optional(),
-    ),
-    RESEND_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
-    RESEND_FROM: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    EMAIL_SERVICE_URL: z.preprocess(emptyToUndefined, z.string().trim().url().optional()),
+    EMAIL_SERVICE_SECRET: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    PROJECT_NAME: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
     GOOGLE_CLIENT_ID: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
     UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(50 * 1024 * 1024),
     AI_PROVIDER: z.enum(['gemini', 'local']).default('gemini'),
@@ -57,15 +44,6 @@ const envSchema = z
     SEARCH_CACHE_TTL_SECONDS: z.coerce.number().int().positive().default(300),
     UPLOAD_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(20),
     WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
-  })
-  .superRefine((value, ctx) => {
-    if (Boolean(value.EMAIL_USER) !== Boolean(value.EMAIL_PASS)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['EMAIL_USER'],
-        message: 'EMAIL_USER and EMAIL_PASS must be set together',
-      });
-    }
   });
 
 const parsed = envSchema.safeParse(process.env);

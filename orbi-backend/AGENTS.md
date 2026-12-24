@@ -131,9 +131,9 @@ Response shape must stay consistent:
 
 ## Email
 
-- OTP emails go through `src/utils/mailer.ts` (`sendMail(email, subject, html)`, default export) using the Gmail transporter in `src/config/email.config.ts`.
-- Gmail requires a Google App Password, not the account password.
-- `EMAIL_USER` and `EMAIL_PASS` must be set together; send failures are logged as `SendMail Error:`.
+- OTP emails go through `src/utils/sendEmail.ts` (`sendEmail({ to, subject, html, fromName? })`, default export) which POSTs to the centralized HTTPS email service (`EMAIL_SERVICE_URL`, default `https://orbi-email.vercel.app/api/send-email`) with `x-api-key: EMAIL_SERVICE_SECRET`.
+- `src/config/email.config.ts` only reports email configuration status (used by `/health`).
+- Send failures are logged as `SendMail Error:` / `[auth] Failed to send ... OTP email`.
 - Never log OTPs in production.
 
 ## Rate limiting

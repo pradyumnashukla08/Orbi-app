@@ -5,7 +5,7 @@ import { env } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { hashValue, verifyHash } from '../../utils/hash.js';
 import { refreshTokenExpiry, signAccessToken, signRefreshToken, verifyRefreshToken } from '../../utils/jwt.js';
-import sendMail from '../../utils/mailer.js';
+import sendEmail from '../../utils/sendEmail.js';
 import { toPublicUser } from '../user/user.mapper.js';
 import { User } from '../user/user.model.js';
 import type {
@@ -23,23 +23,7 @@ import type {
 } from './auth.interface.js';
 import { getOtpTemplate } from '../../tamplates/email-tamplates/otp.tampltes.js';
 
-const createOtp = (): string => env.TEST_OTP ?? randomInt(100000, 1000000).toString();
-
-const EMAIL_SEND_TIMEOUT_MS = 30_000;
-
-const sendOtpEmail = async (to: string, subject: string, html: string): Promise<void> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    await Promise.race([
-      sendMail(to, subject, html),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('Email send timed out')), EMAIL_SEND_TIMEOUT_MS);
-      }),
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-};
+const createOtp = (): string => randomInt(100000, 1000000).toString();
 
 const googleClient = new OAuth2Client();
 
@@ -69,13 +53,14 @@ export const signup = async (input: SignupInput): Promise<SignupResult> => {
       });
 
 
-      await sendOtpEmail(input.email, otpData.subject, otpData.html);
+      await sendEmail({
+        to: input.email,
+        subject: otpData.subject,
+        html: otpData.html,
+      });
   } catch (error) {
     console.error('[auth] Failed to send signup OTP email', error);
-    if (!env.TEST_OTP) {
-      throw ApiError.internal('Unable to send verification email. Please try again.');
-    }
-    console.warn('[auth] TEST_OTP is set — continuing signup without email delivery');
+    throw ApiError.internal('Unable to send verification email. Please try again.');
   }
 
   if (existingUser) {
@@ -324,7 +309,11 @@ export const forgotPassword = async (input: ForgotPasswordInput): Promise<void> 
       purpose: 'password-reset',
       expiresInMinutes: env.OTP_EXPIRES_IN_MINUTES
     });
-    await sendOtpEmail(user.email, otpEmail.subject, otpEmail.html);
+    await sendEmail({
+      to: user.email,
+      subject: otpEmail.subject,
+      html: otpEmail.html,
+    });
   } catch (error) {
     console.error('[auth] Failed to send password reset OTP email', error);
   }
