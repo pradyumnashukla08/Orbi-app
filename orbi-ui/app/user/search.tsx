@@ -13,6 +13,7 @@ import MemoryDetailModal from "../../components/user/MemoryDetailModal";
 import VoiceAssistantModal from "../../components/user/VoiceAssistantModal";
 import api from "../../config/api";
 import clientCatchError from "../../config/clientCatchError";
+import { savedFileToBrainItem } from "../../config/memoryMappers";
 import { useUserStore } from "../../stores/user/useUserStore";
 import { useDeviceFilesStore } from "../../stores/user/useDeviceFilesStore";
 import type { BrainItem, CaptureType } from "../../stores/user/useUserStore";
@@ -27,30 +28,7 @@ const FILTER_TABS: { key: "all" | CaptureType; label: string }[] = [
   { key: "voice", label: "Voice" },
 ];
 
-const toBrainItem = (file: SavedFile): BrainItem => {
-  const mime = file.mimeType.toLowerCase();
-  const type: CaptureType = mime.startsWith("image/")
-    ? "image"
-    : mime.startsWith("audio/")
-      ? "voice"
-      : mime.startsWith("text/")
-        ? "note"
-        : "file";
-
-  return {
-    id: `remote-${file.id}`,
-    title: file.title,
-    type,
-    snippet: file.summary || `${file.collection} • ${file.mimeType}`,
-    timestamp: new Date(file.createdAt).toLocaleDateString(),
-    collection: file.collection,
-    tags: file.tags.length > 0 ? file.tags : ["search"],
-    mediaUrl: file.url,
-    mimeType: file.mimeType,
-    remoteId: file.id,
-    uploadStatus: "uploaded",
-  };
-};
+const toBrainItem = (file: SavedFile): BrainItem => savedFileToBrainItem(file, "search");
 
 const deviceFileToBrainItem = (file: DeviceFileItem): BrainItem => ({
   id: file.deviceFileId,

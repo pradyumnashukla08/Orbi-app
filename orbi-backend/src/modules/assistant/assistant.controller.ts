@@ -60,6 +60,7 @@ export const askAssistant = asyncHandler(async (req: Request, res: Response) => 
     req.auth.userId,
     parsed.data.query,
     getPublicBaseUrl(req),
+    parsed.data.collections,
   );
 
   return ApiResponse.ok(res, result, 'Assistant response ready.');
@@ -80,11 +81,27 @@ export const voiceAssistant = asyncHandler(async (req: Request, res: Response) =
   if (!mimeType.startsWith('audio/') && mimeType !== 'video/webm') {
     throw ApiError.unprocessable('Unsupported audio file type');
   }
+  let clientCollections: string[] | undefined;
+  const rawCollections = (req.body as { collections?: unknown } | undefined)?.collections;
+  if (typeof rawCollections === 'string') {
+    try {
+      const parsed = JSON.parse(rawCollections) as unknown;
+      if (Array.isArray(parsed)) {
+        clientCollections = parsed.filter((v): v is string => typeof v === 'string');
+      }
+    } catch {
+      // Ignore malformed optional collections metadata
+    }
+  } else if (Array.isArray(rawCollections)) {
+    clientCollections = rawCollections.filter((v): v is string => typeof v === 'string');
+  }
+
   const result = await runAssistantForAudio(
     req.auth.userId,
     uploadedFile.buffer,
     mimeType,
     getPublicBaseUrl(req),
+    clientCollections,
   );
 
   return ApiResponse.ok(res, result, 'Voice request processed.');

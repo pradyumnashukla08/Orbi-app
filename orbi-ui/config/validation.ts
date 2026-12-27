@@ -49,3 +49,81 @@ export const validateCollectionName = (
   if (duplicate) return "A collection with this name already exists.";
   return undefined;
 };
+
+
+export type NormalizedUrlResult = {
+  url?: string;
+  hostname?: string;
+  displayTitle?: string;
+  error?: string;
+};
+
+export const normalizeUrl = (raw: string): NormalizedUrlResult => {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { error: "Please enter a URL link." };
+  }
+  if (/\s/.test(trimmed)) {
+    return { error: "URL links cannot contain spaces." };
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
+    return { error: "Only http:// and https:// links are supported." };
+  }
+
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return { error: "Only http:// and https:// links are supported." };
+    }
+
+    const host = parsed.hostname.toLowerCase();
+    const isIpv4 = /^(\d{1,3}\.){3}\d{1,3}$/.test(host);
+    const isDomain =
+      host === "localhost" ||
+      (!host.startsWith(".") &&
+        !host.endsWith(".") &&
+        !host.includes("..") &&
+        /\.[a-z0-9-]{2,}$/i.test(host));
+
+    if (!host || (!isIpv4 && !isDomain)) {
+      return { error: "Enter a valid URL (e.g. https://example.com)." };
+    }
+
+    const cleanHost = host.replace(/^www\./, "");
+    const pathPart =
+      parsed.pathname && parsed.pathname !== "/" ? parsed.pathname.slice(0, 32) : "";
+
+    return {
+      url: parsed.toString(),
+      hostname: cleanHost,
+      displayTitle: `${cleanHost}${pathPart}`,
+    };
+  } catch {
+    return { error: "Enter a valid URL (e.g. https://example.com)." };
+  }
+};
+
+export const validateNoteContent = (raw: string): string | undefined => {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return "Please enter a note before saving.";
+  }
+  if (trimmed.length > 8000) {
+    return "Note must be under 8,000 characters.";
+  }
+  return undefined;
+};
+
+export const buildNoteTitle = (raw: string): string => {
+  const firstLine =
+    raw
+      .trim()
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line.length > 0) ?? "";
+  const compact = firstLine.replace(/\s+/g, " ");
+  if (!compact) return "Quick Note";
+  return compact.length > 48 ? `${compact.slice(0, 45).trimEnd()}...` : compact;
+};

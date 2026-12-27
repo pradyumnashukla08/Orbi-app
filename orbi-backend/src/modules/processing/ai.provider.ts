@@ -28,6 +28,11 @@ export interface AssistantMemoryContext {
   createdAt: string;
 }
 
+export interface CollectionSummary {
+  name: string;
+  count: number;
+}
+
 export interface AssistantAnswer {
   answer: string;
   intent: 'search' | 'capture' | 'answer';
@@ -40,7 +45,11 @@ export interface AiProvider {
   extract(input: AiExtractInput): Promise<AiExtraction>;
   embed(text: string): Promise<number[] | null>;
   transcribeAudio(audioBuffer: Buffer, mimeType: string): Promise<string | null>;
-  answerQuery(query: string, contextItems: AssistantMemoryContext[]): Promise<AssistantAnswer>;
+  answerQuery(
+    query: string,
+    contextItems: AssistantMemoryContext[],
+    collections?: CollectionSummary[],
+  ): Promise<AssistantAnswer>;
 }
 
 const MAX_INLINE_EMBED_BYTES = 18 * 1024 * 1024;
@@ -63,22 +72,47 @@ const cleanTags = (value: unknown): string[] => {
 
 const mimeCategory = (mimeType: string): string => mimeType.split('/')[0] || 'file';
 
-const buildLocalExtraction = (input: AiExtractInput): AiExtraction => {
-  const category = mimeCategory(input.mimeType);
+const URL_LINE_RE = /^https?:\/\/\S+$/i;
+
+const readPlainTextContent = async (input: AiExtractInput): Promise<string | undefined> => {
+  if (!input.mimeType.toLowerCase().startsWith('text/') || !input.filePath) {
+    return undefined;
+  }
+  if (input.size > MAX_INLINE_EMBED_BYTES) return undefined;
+  try {
+    const raw = await readFile(input.filePath, 'utf8');
+    const trimmed = raw.trim();
+    return trimmed || undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const buildLocalExtraction = (input: AiExtractInput, plainText?: string): AiExtraction => {
+  const trimmedText = plainText?.trim() ?? '';
+  const isUrl = URL_LINE_RE.test(trimmedText);
+  const category = isUrl ? 'link' : mimeCategory(input.mimeType);
   const tags = cleanTags([
     'auto',
     category,
+    ...(isUrl ? ['link'] : []),
     input.mimeType,
     ...input.collection.split(/\s+/),
     ...input.title.split(/\s+/).slice(0, 4),
   ]);
-  const text = [input.title, input.collection, input.mimeType, tags.join(' ')]
+  const text = [input.title, input.collection, trimmedText, input.mimeType, tags.join(' ')]
     .filter(Boolean)
     .join(' ');
 
+  const summary = isUrl
+    ? trimmedText
+    : trimmedText
+      ? trimmedText.slice(0, 240)
+      : `${input.title} saved in ${input.collection}.`;
+
   return {
     text,
-    summary: `${input.title} saved in ${input.collection}.`,
+    summary,
     tags,
   };
 };
@@ -86,18 +120,33 @@ const buildLocalExtraction = (input: AiExtractInput): AiExtraction => {
 const buildLocalAnswer = (
   query: string,
   contextItems: AssistantMemoryContext[],
+  collections?: CollectionSummary[],
 ): AssistantAnswer => {
   const trimmed = query.trim();
+  const asksCollections = /\b(collections?|folders?|categories)\b/i.test(trimmed);
+
+  if (asksCollections && collections && collections.length > 0) {
+    const summaryList = collections
+      .slice(0, 8)
+      .map((c) => `${c.name} (${c.count})`)
+      .join(', ');
+    return {
+      answer: `Your collections are: ${summaryList}.`,
+      intent: 'answer',
+      searchQuery: trimmed,
+    };
+  }
+
   if (contextItems.length === 0) {
     return {
-      answer: `I couldn't find any saved memories matching "${trimmed}". Try saving a note, image, or voice memo first.`,
+      answer: `I couldn't find any saved memories matching "${trimmed}". Try saving a note, link, image, or voice memo first.`,
       intent: 'search',
       searchQuery: trimmed,
     };
   }
 
   const topTitles = contextItems
-    .slice(0, 3)
+    .slice(0, 4)
     .map((item) => `"${item.title}" (${item.collection})`)
     .join(', ');
 
@@ -131,10 +180,14 @@ const parseAssistantAnswer = (raw: string, fallback: AssistantAnswer): Assistant
 const localProvider: AiProvider = {
   name: 'local',
   canEmbed: false,
-  extract: async (input) => buildLocalExtraction(input),
+  extract: async (input) => {
+    const plainText = await readPlainTextContent(input);
+    return buildLocalExtraction(input, plainText);
+  },
   embed: async () => null,
   transcribeAudio: async () => null,
-  answerQuery: async (query, contextItems) => buildLocalAnswer(query, contextItems),
+  answerQuery: async (query, contextItems, collections) =>
+    buildLocalAnswer(query, contextItems, collections),
 };
 
 type GeminiResponse = {
@@ -156,8 +209,14 @@ const stripCodeFence = (value: string): string => {
     .trim();
 };
 
-const parseExtraction = (raw: string, input: AiExtractInput): AiExtraction => {
-  const fallback = buildLocalExtraction(input);
+const parseExtraction = (
+  raw: string,
+  input: AiExtractInput,
+  plainText?: string,
+): AiExtraction => {
+  const fallback = buildLocalExtraction(input, plainText);
+  const trimmedText = plainText?.trim() ?? '';
+  const isUrl = URL_LINE_RE.test(trimmedText);
   let parsed: unknown;
   try {
     parsed = JSON.parse(stripCodeFence(raw));
@@ -174,10 +233,23 @@ const parseExtraction = (raw: string, input: AiExtractInput): AiExtraction => {
   const caption = asText(record.caption);
   const ocrText = asText(record.ocrText);
   const transcript = asText(record.transcript);
-  const summary = asText(record.summary);
-  const tags = cleanTags(record.tags);
+  const aiSummary = asText(record.summary);
+  const tags = cleanTags([
+    ...(Array.isArray(record.tags) ? record.tags : []),
+    ...(isUrl ? ['link'] : []),
+  ]);
 
-  const text = [input.title, input.collection, caption, ocrText, transcript, summary, tags.join(' ')]
+  const summary = isUrl ? trimmedText : aiSummary ?? fallback.summary;
+  const text = [
+    input.title,
+    input.collection,
+    trimmedText,
+    caption,
+    ocrText,
+    transcript,
+    summary,
+    tags.join(' '),
+  ]
     .filter(Boolean)
     .join(' ');
 
@@ -186,7 +258,7 @@ const parseExtraction = (raw: string, input: AiExtractInput): AiExtraction => {
     caption,
     ocrText,
     transcript,
-    summary: summary ?? fallback.summary,
+    summary,
     tags: tags.length > 0 ? tags : fallback.tags,
   };
 };
@@ -222,9 +294,10 @@ const createGeminiProvider = (apiKey: string): AiProvider => {
     canEmbed: true,
 
     extract: async (input) => {
+      const plainText = await readPlainTextContent(input);
       try {
-        const binary = await inlinePart(input);
-        const prompt = [
+        const binary = plainText ? null : await inlinePart(input);
+        const promptLines = [
           'You are an extraction engine for a personal knowledge app.',
           'Analyze the attached media (if any) and the provided metadata.',
           'Return ONLY minified JSON with keys: caption, ocrText, transcript, summary, tags.',
@@ -233,7 +306,11 @@ const createGeminiProvider = (apiKey: string): AiProvider => {
           `Title: ${input.title}`,
           `Collection: ${input.collection}`,
           `MIME type: ${input.mimeType}`,
-        ].join('\n');
+        ];
+        if (plainText) {
+          promptLines.push(`Text content:\n${plainText.slice(0, 6000)}`);
+        }
+        const prompt = promptLines.join('\n');
 
         const parts = binary ? [{ text: prompt }, binary] : [{ text: prompt }];
         const result = await request<GeminiResponse>(
@@ -247,11 +324,11 @@ const createGeminiProvider = (apiKey: string): AiProvider => {
         const raw = result.candidates?.[0]?.content?.parts
           ?.map((part) => part.text ?? '')
           .join('\n');
-        if (!raw) return buildLocalExtraction(input);
-        return parseExtraction(raw, input);
+        if (!raw) return buildLocalExtraction(input, plainText);
+        return parseExtraction(raw, input, plainText);
       } catch (error: unknown) {
         console.warn('[ai] Gemini extraction failed, using local fallback:', error);
-        return buildLocalExtraction(input);
+        return buildLocalExtraction(input, plainText);
       }
     },
 
@@ -311,13 +388,18 @@ const createGeminiProvider = (apiKey: string): AiProvider => {
       }
     },
 
-    answerQuery: async (query, contextItems) => {
-      const fallback = buildLocalAnswer(query, contextItems);
+    answerQuery: async (query, contextItems, collections) => {
+      const fallback = buildLocalAnswer(query, contextItems, collections);
       try {
+        const collectionsText =
+          collections && collections.length > 0
+            ? collections.map((c) => `${c.name} (${c.count})`).join(', ')
+            : 'None yet';
+
         const contextText =
           contextItems.length > 0
             ? contextItems
-                .slice(0, 8)
+                .slice(0, 16)
                 .map(
                   (item, index) =>
                     `${index + 1}. "${item.title}" [${item.collection}] (${item.mimeType}) — ${
@@ -330,11 +412,13 @@ const createGeminiProvider = (apiKey: string): AiProvider => {
         const prompt = [
           'You are Orbi, a warm, concise personal memory voice assistant.',
           'Answer the user request naturally in 1-3 short sentences suited to be read aloud.',
-          'Ground answers in the retrieved memories below when relevant. Never invent saved files that are not listed.',
+          'Ground answers in the collections and retrieved memories below when relevant. Never invent saved files or collections that are not listed.',
+          'If the user asks about a specific collection (for example Work, Personal, Ideas, or a custom collection), summarize the items in that collection or state clearly if it currently has 0 items.',
           'Return ONLY minified JSON with keys: answer, intent, searchQuery.',
           'intent must be one of: "search", "capture", "answer".',
           'searchQuery must be the concise keyword phrase to search saved memories.',
           `User request: ${query}`,
+          `User collections: ${collectionsText}`,
           'Retrieved memories:',
           contextText,
         ].join('\n');

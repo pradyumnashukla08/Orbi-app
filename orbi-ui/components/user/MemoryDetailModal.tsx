@@ -1,11 +1,21 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, View } from "react-native";
+import {
+  ActivityIndicator,
+  Image,
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  View,
+} from "react-native";
 import { isAxiosError } from "axios";
 import Toast from "react-native-toast-message";
 import { Ionicons } from "@expo/vector-icons";
 import AppText from "../common/AppText";
+import AudioMemoryPlayer from "./AudioMemoryPlayer";
 import api, { resolveMediaUri } from "../../config/api";
 import clientCatchError from "../../config/clientCatchError";
+import { normalizeUrl } from "../../config/validation";
 import { isPreviewableImage } from "./FilePreviewModal";
 import { useUserStore } from "../../stores/user/useUserStore";
 import type { BrainItem, CaptureType } from "../../stores/user/useUserStore";
@@ -98,6 +108,14 @@ const MemoryDetailModal = ({ item, visible, onClose, onDeleted }: MemoryDetailMo
   }
 
   const config = TYPE_CONFIG[item.type] ?? TYPE_CONFIG.note;
+  const targetRemoteId =
+    item.remoteId ?? (item.id.startsWith("remote-") ? item.id.slice(7) : undefined);
+  const isVoiceMemory =
+    item.type === "voice" || Boolean(item.mimeType?.toLowerCase().startsWith("audio/"));
+  const showSnippetBox = Boolean(
+    item.snippet &&
+      (!isVoiceMemory || !item.snippet.toLowerCase().includes("queued for upload"))
+  );
 
   const handleSave = () => {
     editItem({
@@ -261,6 +279,51 @@ const MemoryDetailModal = ({ item, visible, onClose, onDeleted }: MemoryDetailMo
                   <AppText className="text-sm text-slate-500">Image preview unavailable</AppText>
                 </View>
               )}
+            </View>
+          ) : isVoiceMemory ? (
+            <View className="mb-5 gap-3">
+              <AudioMemoryPlayer
+                uri={item.localUri || item.mediaUrl}
+                remoteId={targetRemoteId}
+                title={item.title}
+              />
+              {showSnippetBox ? (
+                <View className="rounded-2xl border border-orbi-border bg-orbi-bg p-3.5">
+                  <AppText className="text-sm leading-relaxed text-zinc-800">
+                    {item.snippet}
+                  </AppText>
+                </View>
+              ) : null}
+            </View>
+          ) : item.snippet ? (
+            <View className="mb-5 rounded-2xl border border-orbi-border bg-orbi-bg p-3.5">
+              <AppText className="text-sm leading-relaxed text-zinc-800">
+                {item.snippet}
+              </AppText>
+              {item.type === "link" && normalizeUrl(item.snippet).url ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Open saved link"
+                  onPress={() => {
+                    const targetUrl = normalizeUrl(item.snippet).url;
+                    if (targetUrl) {
+                      void Linking.openURL(targetUrl).catch(() => {
+                        Toast.show({
+                          type: "error",
+                          text1: "Cannot open link",
+                          text2: targetUrl,
+                        });
+                      });
+                    }
+                  }}
+                  className="mt-3 flex-row items-center justify-center gap-2 rounded-full border border-sky-200 bg-sky-50 py-2.5 active:bg-sky-100"
+                >
+                  <Ionicons name="open-outline" size={16} color="#0284C7" />
+                  <AppText className="text-sm font-bold text-sky-700">
+                    {"Open Link\u2002"}
+                  </AppText>
+                </Pressable>
+              ) : null}
             </View>
           ) : null}
 

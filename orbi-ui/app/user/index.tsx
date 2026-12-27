@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { BackHandler, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
-import Toast from "react-native-toast-message";
 import { Ionicons } from "@expo/vector-icons";
 import AppText from "../../components/common/AppText";
 import OrbiMark from "../../components/common/OrbiMark";
@@ -12,11 +11,12 @@ import FilePreviewModal, {
   brainItemToPreviewFile,
 } from "../../components/user/FilePreviewModal";
 import MemoryDetailModal from "../../components/user/MemoryDetailModal";
+import QuickCaptureModal from "../../components/user/QuickCaptureModal";
 import VoiceAssistantModal from "../../components/user/VoiceAssistantModal";
 import type { BrainItem, CaptureType } from "../../stores/user/useUserStore";
 import { useUserStore } from "../../stores/user/useUserStore";
 import { useDeviceFilesStore } from "../../stores/user/useDeviceFilesStore";
-import { saveTextMemoryWithSync, syncRemoteMemories } from "../../sync/remoteSync";
+import { syncRemoteMemories } from "../../sync/remoteSync";
 import type { SavedFile } from "../../types/file";
 
 const QUICK_ACTIONS: {
@@ -73,6 +73,7 @@ const Home = () => {
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [previewFile, setPreviewFile] = useState<SavedFile | null>(null);
   const [voiceModalVisible, setVoiceModalVisible] = useState(false);
+  const [quickCaptureMode, setQuickCaptureMode] = useState<"link" | "note" | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const { userName, items, collections, aiProcessedCount, setSearchQuery, isAuthenticated, hasHydrated, accessToken } =
     useUserStore();
@@ -120,29 +121,18 @@ const Home = () => {
     }
   };
 
-  const handleQuickCapture = (type: CaptureType, label: string) => {
+  const handleQuickCapture = (type: CaptureType, _label: string) => {
     if (type === "image" || type === "voice") {
-      router.push("/user/capture");
+      router.push({ pathname: "/user/capture", params: { type } });
       return;
     }
 
-    const timeLabel = new Date().toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    void saveTextMemoryWithSync({
-      title: `Quick ${label} Entry`,
-      collection: "Ideas",
-      text: `Saved via Quick ${label} at ${timeLabel}`,
-      type,
-      tags: ["quick", type],
-    });
+    if (type === "link" || type === "note") {
+      setQuickCaptureMode(type);
+      return;
+    }
 
-    Toast.show({
-      type: "success",
-      text1: `${label} Saved`,
-      text2: accessToken ? "Syncing to Ideas collection." : "Added to Ideas collection.",
-    });
+    router.push("/user/capture");
   };
 
   const firstName = userName.trim() ? userName.trim().split(" ")[0] : "";
@@ -150,9 +140,14 @@ const Home = () => {
 
   const handlePromptChip = (
     query?: string,
-    route?: "/gallery" | "/user/collections" | "/user/capture" | "/device-files"
+    route?: "/gallery" | "/user/collections" | "/user/capture" | "/device-files",
+    captureType?: CaptureType
   ) => {
     if (route) {
+      if (route === "/user/capture" && captureType) {
+        router.push({ pathname: route, params: { type: captureType } });
+        return;
+      }
       router.push(route);
       return;
     }
@@ -235,7 +230,12 @@ const Home = () => {
             },
             { label: "Find recent notes", icon: "sparkles-outline" as const, query: "notes" },
             { label: "Open Saved Vault", icon: "images-outline" as const, route: "/gallery" as const },
-            { label: "Voice memo", icon: "recording-outline" as const, route: "/user/capture" as const },
+            {
+              label: "Voice memo",
+              icon: "recording-outline" as const,
+              route: "/user/capture" as const,
+              captureType: "voice" as const,
+            },
             { label: "Browse collections", icon: "folder-outline" as const, route: "/user/collections" as const },
           ].map((chip) => (
             <Pressable
@@ -246,7 +246,11 @@ const Home = () => {
                   setVoiceModalVisible(true);
                   return;
                 }
-                handlePromptChip(chip.query, chip.route);
+                handlePromptChip(
+                  chip.query,
+                  chip.route,
+                  "captureType" in chip ? chip.captureType : undefined
+                );
               }}
               className="mr-2 flex-row items-center gap-1.5 rounded-full border border-orbi-border bg-orbi-card px-3.5 py-2 active:bg-orbi-cardHover"
             >
@@ -365,6 +369,12 @@ const Home = () => {
         visible={detailModalVisible}
         item={selectedItem}
         onClose={() => setDetailModalVisible(false)}
+      />
+
+      <QuickCaptureModal
+        visible={quickCaptureMode !== null}
+        mode={quickCaptureMode ?? "link"}
+        onClose={() => setQuickCaptureMode(null)}
       />
 
       <VoiceAssistantModal

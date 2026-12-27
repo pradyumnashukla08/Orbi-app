@@ -23,9 +23,10 @@ import OrbiMark from "../common/OrbiMark";
 import RecentItemCard from "./RecentItemCard";
 import api from "../../config/api";
 import clientCatchError from "../../config/clientCatchError";
+import { savedFileToBrainItem } from "../../config/memoryMappers";
 import { useUserStore } from "../../stores/user/useUserStore";
 import { useDeviceFilesStore } from "../../stores/user/useDeviceFilesStore";
-import type { BrainItem, CaptureType } from "../../stores/user/useUserStore";
+import type { BrainItem } from "../../stores/user/useUserStore";
 import type { AssistantResponse, DeviceFileItem, SavedFile } from "../../types/file";
 
 type VoiceAssistantModalProps = {
@@ -64,30 +65,7 @@ const VOICE_SUGGESTIONS = [
   "Show saved screenshots",
 ];
 
-const toBrainItem = (file: SavedFile): BrainItem => {
-  const mime = file.mimeType.toLowerCase();
-  const type: CaptureType = mime.startsWith("image/")
-    ? "image"
-    : mime.startsWith("audio/")
-      ? "voice"
-      : mime.startsWith("text/")
-        ? "note"
-        : "file";
-
-  return {
-    id: `remote-${file.id}`,
-    title: file.title,
-    type,
-    snippet: file.summary || `${file.collection} • ${file.mimeType}`,
-    timestamp: new Date(file.createdAt).toLocaleDateString(),
-    collection: file.collection,
-    tags: file.tags.length > 0 ? file.tags : ["assistant"],
-    mediaUrl: file.url,
-    mimeType: file.mimeType,
-    remoteId: file.id,
-    uploadStatus: "uploaded",
-  };
-};
+const toBrainItem = (file: SavedFile): BrainItem => savedFileToBrainItem(file, "assistant");
 
 const deviceToBrainItem = (file: DeviceFileItem): BrainItem => ({
   id: file.deviceFileId,
@@ -127,7 +105,7 @@ const VoiceAssistantModal = ({
   onSelectItem,
   onApplyToSearch,
 }: VoiceAssistantModalProps) => {
-  const { userName, items, accessToken } = useUserStore();
+  const { userName, items, collections, accessToken } = useUserStore();
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 
   const [phase, setPhase] = useState<AssistantPhase>("idle");
@@ -245,18 +223,89 @@ const VoiceAssistantModal = ({
 
   const searchLocalFallback = (queryText: string): { reply: string; matches: BrainItem[] } => {
     const q = queryText.trim().toLowerCase();
-    const tokens = q.split(/\s+/).filter((t) => t.length > 2);
+    const knownCollectionNames = Array.from(
+      new Set([
+        ...collections.map((c) => c.name.trim()),
+        ...items.map((it) => it.collection.trim()),
+      ].filter(Boolean))
+    ).sort((a, b) => b.length - a.length);
+
+    const matchedCollection = knownCollectionNames.find((name) => {
+      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, "i").test(queryText);
+    });
+
+    const localStopWords = new Set([
+      "what", "did", "i", "save", "saved", "in", "from", "my", "the", "summarize",
+      "show", "find", "list", "all", "collection", "collections", "folder", "folders",
+      "memories", "items", "about", "for", "and", "or",
+    ]);
+
+    if (/\b(collections?|folders?|categories)\b/i.test(q) && !matchedCollection) {
+      const counts = knownCollectionNames.map((name) => {
+        const count = items.filter(
+          (it) => it.collection.trim().toLowerCase() === name.toLowerCase()
+        ).length;
+        return `${name} (${count})`;
+      });
+      return {
+        reply:
+          counts.length > 0
+            ? `Your collections are: ${counts.join(", ")}.`
+            : "You don't have any collections yet.",
+        matches: items.slice(0, 6),
+      };
+    }
+
+    const colWords = new Set(
+      (matchedCollection ?? "").toLowerCase().split(/\s+/).filter(Boolean)
+    );
+    const tokens = q
+      .replace(/[^\w\s-]/g, " ")
+      .split(/\s+/)
+      .filter((t) => t.length > 1 && !localStopWords.has(t) && !colWords.has(t));
+
+    if (matchedCollection) {
+      const inCollection = items.filter(
+        (item) => item.collection.trim().toLowerCase() === matchedCollection.toLowerCase()
+      );
+      const refined =
+        tokens.length > 0
+          ? inCollection.filter((item) => {
+              const haystack = `${item.title} ${item.snippet} ${item.type} ${item.tags.join(" ")}`.toLowerCase();
+              return tokens.some((token) => haystack.includes(token));
+            })
+          : inCollection;
+      const matches = refined.length > 0 ? refined : inCollection;
+
+      if (matches.length === 0) {
+        return {
+          reply: `${matchedCollection} currently has 0 saved memories.`,
+          matches: [],
+        };
+      }
+
+      const previewTitles = matches
+        .slice(0, 4)
+        .map((m) => `"${m.title}"`)
+        .join(", ");
+      return {
+        reply: `In ${matchedCollection}, you have ${matches.length} saved item${matches.length === 1 ? "" : "s"}: ${previewTitles}.`,
+        matches,
+      };
+    }
+
     const matchesCloud = items.filter((item) => {
-      const haystack = `${item.title} ${item.snippet} ${item.collection} ${item.tags.join(" ")}`.toLowerCase();
+      const haystack = `${item.title} ${item.snippet} ${item.collection} ${item.type} ${item.tags.join(" ")}`.toLowerCase();
       if (haystack.includes(q)) return true;
-      return tokens.some((token) => haystack.includes(token));
+      return tokens.length > 0 && tokens.some((token) => haystack.includes(token));
     });
     const deviceMatches = useDeviceFilesStore
       .getState()
       .files.filter((file) => {
         const haystack = `${file.name} ${file.folderPath} ${file.category} ${file.mimeType}`.toLowerCase();
         if (haystack.includes(q)) return true;
-        return tokens.some((token) => haystack.includes(token));
+        return tokens.length > 0 && tokens.some((token) => haystack.includes(token));
       })
       .slice(0, 8)
       .map(deviceToBrainItem);
@@ -304,7 +353,10 @@ const VoiceAssistantModal = ({
     try {
       const response = await api.post<AssistantResponse>(
         "/assistant/ask",
-        { query: trimmed },
+        {
+          query: trimmed,
+          collections: collections.map((c) => c.name),
+        },
         {
           headers: { Authorization: `Bearer ${accessToken}` },
           timeout: 30000,
@@ -353,6 +405,7 @@ const VoiceAssistantModal = ({
       const fileName = `voice-ask-${Date.now()}.${isWeb ? "webm" : "m4a"}`;
       const mimeType = isWeb ? "audio/webm" : "audio/mp4";
       const form = new FormData();
+      form.append("collections", JSON.stringify(collections.map((c) => c.name)));
 
       if (isWeb) {
         const res = await fetch(uri);

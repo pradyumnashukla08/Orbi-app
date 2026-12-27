@@ -1,16 +1,31 @@
 import { useEffect, useState } from "react";
-import { Image, Platform, Pressable, ScrollView, View } from "react-native";
+import {
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  TextInput,
+  View,
+} from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import { useAudioRecorder, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync } from "expo-audio";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import Toast from "react-native-toast-message";
 import { Ionicons } from "@expo/vector-icons";
 import AppText from "../../components/common/AppText";
 import Button from "../../components/common/Button";
+import InputField from "../../components/common/InputField";
+import AudioMemoryPlayer from "../../components/user/AudioMemoryPlayer";
 import { isPreviewableImage } from "../../components/user/FilePreviewModal";
 import clientCatchError from "../../config/clientCatchError";
+import {
+  buildNoteTitle,
+  normalizeUrl,
+  validateNoteContent,
+} from "../../config/validation";
 import { useUserStore } from "../../stores/user/useUserStore";
 import type { CaptureType } from "../../stores/user/useUserStore";
 import { queueMediaCapture } from "../../sync/queue";
@@ -72,9 +87,12 @@ const CAPTURE_MODES: {
 ];
 
 const Capture = () => {
+  const { type: routeType } = useLocalSearchParams<{ type?: string }>();
   const { collections } = useUserStore();
   const [selectedType, setSelectedType] = useState<CaptureType>("image");
   const [asset, setAsset] = useState<PendingAsset | null>(null);
+  const [linkUrl, setLinkUrl] = useState<string>("");
+  const [noteText, setNoteText] = useState<string>("");
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recording, setRecording] = useState(false);
   const [selectedCollection, setSelectedCollection] = useState<string>(
@@ -83,6 +101,21 @@ const Capture = () => {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [previewError, setPreviewError] = useState<boolean>(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (
+      !recording &&
+      (routeType === "note" ||
+        routeType === "link" ||
+        routeType === "image" ||
+        routeType === "file" ||
+        routeType === "voice")
+    ) {
+      setSelectedType(routeType);
+      setAsset(null);
+      setUploadError(null);
+    }
+  }, [recording, routeType]);
 
   useEffect(() => {
     setPreviewError(false);
@@ -285,6 +318,71 @@ const Capture = () => {
   const handleCapture = async () => {
     setIsSubmitting(true);
     try {
+      if (selectedType === "link") {
+        const normalized = normalizeUrl(linkUrl);
+        if (normalized.error || !normalized.url) {
+          const msg = normalized.error ?? "Enter a valid URL link.";
+          setUploadError(msg);
+          Toast.show({
+            type: "error",
+            text1: "Invalid URL",
+            text2: msg,
+          });
+          return;
+        }
+
+        await saveTextMemoryWithSync({
+          title: normalized.displayTitle || normalized.hostname || "Saved Link",
+          collection: selectedCollection,
+          text: normalized.url,
+          type: "link",
+          tags: ["link"],
+        });
+
+        Toast.show({
+          type: "success",
+          text1: "Link Saved",
+          text2: `Saved to ${selectedCollection}.`,
+        });
+
+        setLinkUrl("");
+        setUploadError(null);
+        router.push("/user");
+        return;
+      }
+
+      if (selectedType === "note") {
+        const noteError = validateNoteContent(noteText);
+        if (noteError) {
+          setUploadError(noteError);
+          Toast.show({
+            type: "error",
+            text1: "Note Required",
+            text2: noteError,
+          });
+          return;
+        }
+
+        await saveTextMemoryWithSync({
+          title: buildNoteTitle(noteText),
+          collection: selectedCollection,
+          text: noteText.trim(),
+          type: "note",
+          tags: ["note"],
+        });
+
+        Toast.show({
+          type: "success",
+          text1: "Note Saved",
+          text2: `Saved to ${selectedCollection}.`,
+        });
+
+        setNoteText("");
+        setUploadError(null);
+        router.push("/user");
+        return;
+      }
+
       let activeAsset = asset;
       if (selectedType === "image" && !activeAsset) {
         activeAsset = await pickImage();
@@ -326,26 +424,6 @@ const Capture = () => {
           text1: "Saved locally",
           text2: `Uploading to ${selectedCollection} in the background.`,
         });
-      } else {
-        const timeLabel = new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        });
-        const itemTitle = `${activeMode.label} (${timeLabel})`;
-
-        await saveTextMemoryWithSync({
-          title: itemTitle,
-          collection: selectedCollection,
-          text: `Saved ${activeMode.label.toLowerCase()} in ${selectedCollection} at ${timeLabel}`,
-          type: selectedType,
-          tags: [selectedType.toLowerCase()],
-        });
-
-        Toast.show({
-          type: "success",
-          text1: "Memory Saved",
-          text2: `Saved to ${selectedCollection}.`,
-        });
       }
 
       setAsset(null);
@@ -366,11 +444,16 @@ const Capture = () => {
 
   return (
     <SafeAreaView className="flex-1 bg-orbi-bg">
-      <ScrollView
-        contentContainerStyle={{ paddingBottom: 90 }}
-        showsVerticalScrollIndicator={false}
-        className="flex-1 px-5"
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        className="flex-1"
       >
+        <ScrollView
+          contentContainerStyle={{ paddingBottom: 90 }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          className="flex-1 px-5"
+        >
         {/* Header */}
         <View className="flex-row items-center justify-between pb-4 pt-3">
           <View className="flex-1 pr-2">
@@ -431,105 +514,174 @@ const Capture = () => {
 
         {/* Upload & Collection Card */}
         <View className="mb-5 gap-4 rounded-3xl border border-orbi-border bg-orbi-card p-4">
-          <View>
-            <AppText className="mb-2 text-sm font-bold text-slate-700">Upload</AppText>
-
-            {showImagePreview && asset ? (
-              <View className="overflow-hidden rounded-2xl border border-blue-300 bg-orbi-bg">
-                <Image
-                  key={asset.uri}
-                  source={{ uri: asset.uri }}
-                  resizeMode="cover"
-                  accessibilityLabel={asset.fileName || "Selected image preview"}
-                  style={{ width: "100%", height: 210, borderRadius: 12 }}
-                  onError={() => setPreviewError(true)}
-                />
-                <View className="flex-row items-center justify-between border-t border-orbi-border px-3.5 py-2.5">
-                  <AppText numberOfLines={1} className="flex-1 pr-2 text-sm font-bold text-emerald-700">
-                    {asset.fileName || asset.title}
-                  </AppText>
-                  <Pressable
-                    accessibilityLabel="Remove selected image"
-                    accessibilityRole="button"
-                    onPress={() => setAsset(null)}
-                    className="rounded-full border border-orbi-border bg-orbi-card px-3 py-1 active:bg-orbi-cardHover"
-                  >
-                    <AppText className="text-xs font-bold text-slate-700">Remove</AppText>
-                  </Pressable>
-                </View>
-              </View>
-            ) : (
-              <Pressable
-                accessibilityLabel={activeMode.uploadTitle}
-                accessibilityRole="button"
-                onPress={() => {
-                  void handleUploadPress();
+          {selectedType === "link" ? (
+            <View>
+              <InputField
+                label="Link URL"
+                placeholder="https://example.com/article"
+                value={linkUrl}
+                onChangeText={(text) => {
+                  setLinkUrl(text);
+                  if (uploadError) setUploadError(null);
                 }}
-                className={`items-center justify-center rounded-2xl border border-dashed px-4 py-8 active:bg-orbi-cardHover ${
-                  asset || recording
-                    ? "border-orbi-primary bg-blue-50/70"
-                    : "border-orbi-borderLight bg-orbi-bg"
+                keyboardType="url"
+                autoCapitalize="none"
+                leftIcon={<Ionicons name="link-outline" size={18} color="#0284C7" />}
+                error={uploadError ?? undefined}
+              />
+              <AppText className="mt-2 text-xs text-slate-500">
+                Paste any web URL (https:// is added automatically if omitted).
+              </AppText>
+            </View>
+          ) : selectedType === "note" ? (
+            <View>
+              <AppText className="mb-2 text-sm font-bold text-slate-700">Note</AppText>
+              <TextInput
+                value={noteText}
+                onChangeText={(text) => {
+                  setNoteText(text);
+                  if (uploadError) setUploadError(null);
+                }}
+                placeholder="Write a note, idea, or reminder..."
+                placeholderTextColor="#94A3B8"
+                multiline
+                textAlignVertical="top"
+                accessibilityLabel="Note content"
+                className={`min-h-[140px] rounded-2xl border bg-orbi-bg px-4 py-3.5 text-base text-zinc-900 ${
+                  uploadError ? "border-rose-500" : "border-orbi-border"
                 }`}
-              >
-                <View className="mb-3 h-12 w-12 items-center justify-center rounded-full border border-orbi-border bg-orbi-card">
-                  <Ionicons
-                    name={
-                      recording
-                        ? "stop-circle-outline"
-                        : asset
-                          ? "checkmark-circle-outline"
-                          : "cloud-upload-outline"
-                    }
-                    size={24}
-                    color={recording ? "#E11D48" : asset ? "#059669" : activeMode.color}
+              />
+              {uploadError ? (
+                <AppText className="mt-2 text-sm text-rose-600">{uploadError}</AppText>
+              ) : null}
+            </View>
+          ) : (
+            <View>
+              <AppText className="mb-2 text-sm font-bold text-slate-700">Upload</AppText>
+
+              {showImagePreview && asset ? (
+                <View className="overflow-hidden rounded-2xl border border-blue-300 bg-orbi-bg">
+                  <Image
+                    key={asset.uri}
+                    source={{ uri: asset.uri }}
+                    resizeMode="cover"
+                    accessibilityLabel={asset.fileName || "Selected image preview"}
+                    style={{ width: "100%", height: 210, borderRadius: 12 }}
+                    onError={() => setPreviewError(true)}
+                  />
+                  <View className="flex-row items-center justify-between border-t border-orbi-border px-3.5 py-2.5">
+                    <AppText numberOfLines={1} className="flex-1 pr-2 text-sm font-bold text-emerald-700">
+                      {asset.fileName || asset.title}
+                    </AppText>
+                    <Pressable
+                      accessibilityLabel="Remove selected image"
+                      accessibilityRole="button"
+                      onPress={() => setAsset(null)}
+                      className="rounded-full border border-orbi-border bg-orbi-card px-3 py-1 active:bg-orbi-cardHover"
+                    >
+                      <AppText className="text-xs font-bold text-slate-700">Remove</AppText>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : selectedType === "voice" && asset && !recording ? (
+                <View className="gap-3 rounded-2xl border border-blue-200 bg-orbi-card p-3">
+                  <AudioMemoryPlayer
+                    uri={asset.uri}
+                    title={asset.fileName || asset.title}
+                  />
+                  <View className="flex-row gap-2">
+                    <Button
+                      title="Re-record"
+                      variant="secondary"
+                      size="sm"
+                      onPress={() => {
+                        setAsset(null);
+                        void startRecording();
+                      }}
+                      className="flex-1"
+                    />
+                    <Button
+                      title="Remove"
+                      variant="secondary"
+                      size="sm"
+                      onPress={() => setAsset(null)}
+                      className="flex-1"
+                    />
+                  </View>
+                </View>
+              ) : (
+                <Pressable
+                  accessibilityLabel={activeMode.uploadTitle}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    void handleUploadPress();
+                  }}
+                  className={`items-center justify-center rounded-2xl border border-dashed px-4 py-8 active:bg-orbi-cardHover ${
+                    asset || recording
+                      ? "border-orbi-primary bg-blue-50/70"
+                      : "border-orbi-borderLight bg-orbi-bg"
+                  }`}
+                >
+                  <View className="mb-3 h-12 w-12 items-center justify-center rounded-full border border-orbi-border bg-orbi-card">
+                    <Ionicons
+                      name={
+                        recording
+                          ? "stop-circle-outline"
+                          : asset
+                            ? "checkmark-circle-outline"
+                            : "cloud-upload-outline"
+                      }
+                      size={24}
+                      color={recording ? "#E11D48" : asset ? "#059669" : activeMode.color}
+                    />
+                  </View>
+                  <AppText className="w-full text-center text-base font-bold text-zinc-900">
+                    {recording
+                      ? "Recording… Tap to Stop"
+                      : asset
+                        ? asset.fileName || asset.title
+                        : activeMode.uploadTitle}
+                  </AppText>
+                  <AppText className="mt-1 w-full text-center text-sm text-slate-500">
+                    {recording
+                      ? "Microphone active"
+                      : asset
+                        ? "Attached and ready to save"
+                        : selectedType === "voice"
+                          ? "Tap to record a voice note"
+                          : "Tap to choose a file from your device"}
+                  </AppText>
+                </Pressable>
+              )}
+
+              {selectedType === "image" ? (
+                <View className="mt-2.5 flex-row gap-2.5">
+                  <Button
+                    title="Gallery"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => {
+                      void pickImage();
+                    }}
+                    className="flex-1"
+                  />
+                  <Button
+                    title="Camera"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => {
+                      void captureImage();
+                    }}
+                    className="flex-1"
                   />
                 </View>
-                <AppText className="w-full text-center text-base font-bold text-zinc-900">
-                  {recording
-                    ? "Recording… Tap to Stop"
-                    : asset
-                      ? asset.fileName || asset.title
-                      : activeMode.uploadTitle}
-                </AppText>
-                <AppText className="mt-1 w-full text-center text-sm text-slate-500">
-                  {recording
-                    ? "Microphone active"
-                    : asset
-                      ? "Attached and ready to save"
-                      : selectedType === "voice"
-                        ? "Tap to record a voice note"
-                        : "Tap to choose a file from your device"}
-                </AppText>
-              </Pressable>
-            )}
+              ) : null}
 
-            {selectedType === "image" ? (
-              <View className="mt-2.5 flex-row gap-2.5">
-                <Button
-                  title="Gallery"
-                  variant="secondary"
-                  size="sm"
-                  onPress={() => {
-                    void pickImage();
-                  }}
-                  className="flex-1"
-                />
-                <Button
-                  title="Camera"
-                  variant="secondary"
-                  size="sm"
-                  onPress={() => {
-                    void captureImage();
-                  }}
-                  className="flex-1"
-                />
-              </View>
-            ) : null}
-
-            {uploadError ? (
-              <AppText className="mt-2 text-sm text-rose-600">{uploadError}</AppText>
-            ) : null}
-          </View>
+              {uploadError ? (
+                <AppText className="mt-2 text-sm text-rose-600">{uploadError}</AppText>
+              ) : null}
+            </View>
+          )}
 
           {/* Collection Selector */}
           <View>
@@ -568,14 +720,17 @@ const Capture = () => {
         </View>
 
         <Button
-          title="Save Memory"
+          title={selectedType === "link" ? "Save Link" : "Save Memory"}
           variant="primary"
           size="lg"
           isLoading={isSubmitting}
-          onPress={handleCapture}
+          onPress={() => {
+            void handleCapture();
+          }}
           accessibilityLabel="Save memory"
         />
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };

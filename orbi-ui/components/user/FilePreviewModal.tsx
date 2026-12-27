@@ -15,6 +15,7 @@ import { isAxiosError } from "axios";
 import Toast from "react-native-toast-message";
 import { Ionicons } from "@expo/vector-icons";
 import AppText from "../common/AppText";
+import AudioMemoryPlayer from "./AudioMemoryPlayer";
 import Button from "../common/Button";
 import api, { resolveMediaUri } from "../../config/api";
 import clientCatchError from "../../config/clientCatchError";
@@ -159,6 +160,7 @@ const FilePreviewModal = ({ visible, file, onClose, onDeleted }: FilePreviewModa
   if (!file) return null;
 
   const isImage = isPreviewableImage(file.mimeType, activeUrl ?? file.title);
+  const isAudio = file.mimeType.toLowerCase().startsWith("audio/");
   const fileMeta = getFileLabel(file.mimeType);
   const previewWidth = Math.max(240, windowWidth - 36);
   const previewHeight = Math.max(260, Math.round(windowHeight * 0.66));
@@ -333,16 +335,27 @@ const FilePreviewModal = ({ visible, file, onClose, onDeleted }: FilePreviewModa
               <Text className="mt-2 text-center text-xs text-slate-500">
                 {hasError
                   ? "Could not load this image preview. Pull down to refresh or open it in your browser."
-                  : "Tap below to open or download this file in your device browser."}
+                  : isAudio
+                    ? "Play this voice memo directly below or export it to your device."
+                    : "Tap below to open or download this file in your device browser."}
               </Text>
+              {isAudio ? (
+                <View className="mt-4 w-full">
+                  <AudioMemoryPlayer
+                    uri={activeUrl ?? file.url}
+                    remoteId={OBJECT_ID_RE.test(file.id) ? file.id : undefined}
+                    title={file.title}
+                  />
+                </View>
+              ) : null}
               <Button
                 title="Open / Download File"
-                variant="primary"
+                variant={isAudio ? "secondary" : "primary"}
                 size="md"
                 onPress={() => {
-                  void Linking.openURL(file.url);
+                  void Linking.openURL(activeUrl || file.url);
                 }}
-                className="mt-5 w-full"
+                className="mt-4 w-full"
               />
             </View>
           )}

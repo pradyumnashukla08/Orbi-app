@@ -1,4 +1,4 @@
-﻿import { env } from "../../config/env.js";
+import { env } from "../../config/env.js";
 import type { FileDocument } from "../file/file.interface.js";
 import { File } from "../file/file.model.js";
 import { getAiProvider } from "../processing/ai.provider.js";
@@ -10,7 +10,38 @@ export interface SearchResult {
   mode: SearchMode;
 }
 
-const vectorSearch = async (userId: string, query: string): Promise<FileDocument[]> => {
+const escapeRegex = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const buildFieldOr = (pattern: RegExp) => [
+  { title: pattern },
+  { collection: pattern },
+  { "extracted.summary": pattern },
+  { "extracted.text": pattern },
+  { "extracted.transcript": pattern },
+  { "extracted.tags": pattern },
+  { "extracted.ocrText": pattern },
+];
+
+const dedupeFiles = (groups: FileDocument[][]): FileDocument[] => {
+  const seen = new Set<string>();
+  const merged: FileDocument[] = [];
+  for (const group of groups) {
+    for (const file of group) {
+      const id = file._id.toString();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      merged.push(file);
+    }
+  }
+  return merged;
+};
+
+const vectorSearch = async (
+  userId: string,
+  query: string,
+  collectionFilter?: RegExp,
+): Promise<FileDocument[]> => {
   const provider = getAiProvider();
   if (!provider.canEmbed) return [];
 
@@ -29,7 +60,12 @@ const vectorSearch = async (userId: string, query: string): Promise<FileDocument
           filter: { userId },
         },
       },
-      { $match: { deletedAt: null } },
+      {
+        $match: {
+          deletedAt: null,
+          ...(collectionFilter ? { collection: collectionFilter } : {}),
+        },
+      },
       { $project: { dataUrl: 0, embedding: 0 } },
     ]).exec();
 
@@ -40,51 +76,88 @@ const vectorSearch = async (userId: string, query: string): Promise<FileDocument
   }
 };
 
-const textSearch = async (userId: string, query: string): Promise<FileDocument[]> => {
+const textSearch = async (
+  userId: string,
+  query: string,
+  collectionFilter?: RegExp,
+): Promise<FileDocument[]> => {
+  const escaped = escapeRegex(query);
+  const pattern = new RegExp(escaped, "i");
+  const baseFilter: Record<string, unknown> = {
+    userId,
+    deletedAt: null,
+    ...(collectionFilter ? { collection: collectionFilter } : {}),
+  };
+
+  let textHits: FileDocument[] = [];
   try {
-    const files = await File.find(
-      { userId, deletedAt: null, $text: { $search: query } },
+    textHits = await File.find(
+      { ...baseFilter, $text: { $search: query } },
       { score: { $meta: "textScore" } },
     )
       .sort({ score: { $meta: "textScore" } })
       .limit(20)
       .exec();
-
-    if (files.length > 0) return files;
   } catch (error: unknown) {
     console.warn("[search] Text index search unavailable, falling back to regex:", error);
   }
 
-  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(escaped, "i");
+  const collectionHits = collectionFilter
+    ? []
+    : await File.find({ userId, deletedAt: null, collection: pattern })
+        .sort({ createdAt: -1 })
+        .limit(20)
+        .exec();
+
+  const mergedDirect = dedupeFiles([collectionHits, textHits]).slice(0, 20);
+  if (mergedDirect.length > 0) return mergedDirect;
+
+  const phraseHits = await File.find({
+    ...baseFilter,
+    $or: buildFieldOr(pattern),
+  })
+    .sort({ createdAt: -1 })
+    .limit(20)
+    .exec();
+
+  if (phraseHits.length > 0) return phraseHits;
+
+  const tokens = query
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length > 1)
+    .slice(0, 5);
+
+  if (tokens.length <= 1) return [];
 
   return File.find({
-    userId,
-    deletedAt: null,
-    $or: [
-      { title: pattern },
-      { collection: pattern },
-      { "extracted.summary": pattern },
-      { "extracted.text": pattern },
-      { "extracted.tags": pattern },
-      { "extracted.ocrText": pattern },
-    ],
+    ...baseFilter,
+    $and: tokens.map((token) => ({
+      $or: buildFieldOr(new RegExp(escapeRegex(token), "i")),
+    })),
   })
     .sort({ createdAt: -1 })
     .limit(20)
     .exec();
 };
 
-export const searchFiles = async (userId: string, query: string): Promise<SearchResult> => {
+export const searchFiles = async (
+  userId: string,
+  query: string,
+  options?: { collection?: string },
+): Promise<SearchResult> => {
   const trimmed = query.trim();
+  const collectionFilter = options?.collection?.trim()
+    ? new RegExp(`^${escapeRegex(options.collection.trim())}$`, "i")
+    : undefined;
 
   if (env.VECTOR_SEARCH_ENABLED === "true") {
-    const vectorFiles = await vectorSearch(userId, trimmed);
+    const vectorFiles = await vectorSearch(userId, trimmed, collectionFilter);
     if (vectorFiles.length > 0) {
       return { files: vectorFiles, mode: "vector" };
     }
   }
 
-  const textFiles = await textSearch(userId, trimmed);
+  const textFiles = await textSearch(userId, trimmed, collectionFilter);
   return { files: textFiles, mode: "text" };
 };

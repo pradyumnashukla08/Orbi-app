@@ -10,20 +10,13 @@ import RecentItemCard from "../../components/user/RecentItemCard";
 import CreateCollectionModal from "../../components/user/CreateCollectionModal";
 import FilePreviewModal, {
   brainItemToPreviewFile,
-  formatFileSize,
 } from "../../components/user/FilePreviewModal";
 import MemoryDetailModal from "../../components/user/MemoryDetailModal";
 import api from "../../config/api";
+import { savedFileToBrainItem } from "../../config/memoryMappers";
 import { useUserStore } from "../../stores/user/useUserStore";
-import type { BrainItem, CaptureType, Collection } from "../../stores/user/useUserStore";
+import type { BrainItem, Collection } from "../../stores/user/useUserStore";
 import type { SavedFile, SavedFilesResponse } from "../../types/file";
-
-const toCaptureType = (mimeType: string): CaptureType => {
-  const lower = mimeType.toLowerCase();
-  if (lower.startsWith("image/")) return "image";
-  if (lower.startsWith("audio/")) return "voice";
-  return "file";
-};
 
 type UnifiedCollectionEntry =
   | { kind: "local"; item: BrainItem }
@@ -85,18 +78,7 @@ const Collections = () => {
       const remoteEntries: UnifiedCollectionEntry[] = uploadsInCol.map((upload) => ({
         kind: "remote",
         upload,
-        cardItem: {
-          id: upload.id,
-          title: upload.title,
-          type: toCaptureType(upload.mimeType),
-          snippet: `${upload.mimeType} • ${formatFileSize(upload.size)}`,
-          timestamp: new Date(upload.createdAt).toLocaleDateString(),
-          collection: upload.collection,
-          tags: ["saved"],
-          mediaUrl: upload.url,
-          mimeType: upload.mimeType,
-          remoteId: upload.id,
-        },
+        cardItem: savedFileToBrainItem(upload, "saved"),
       }));
 
       const localEntries: UnifiedCollectionEntry[] = items
@@ -306,7 +288,18 @@ const Collections = () => {
                     <RecentItemCard
                       key={`remote-${entry.upload.id}`}
                       item={entry.cardItem}
-                      onPress={() => setSelectedUpload(entry.upload)}
+                      onPress={() => {
+                        if (
+                          entry.cardItem.type === "link" ||
+                          entry.cardItem.type === "note" ||
+                          entry.cardItem.type === "voice"
+                        ) {
+                          setSelectedItem(entry.cardItem);
+                          setDetailModalVisible(true);
+                          return;
+                        }
+                        setSelectedUpload(entry.upload);
+                      }}
                     />
                   ) : (
                     <RecentItemCard

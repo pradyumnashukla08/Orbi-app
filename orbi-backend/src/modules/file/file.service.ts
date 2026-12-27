@@ -148,6 +148,9 @@ export const createFileFromDataUrl = async (
   await mkdir(filesDir, { recursive: true });
   await writeFile(filePath, buffer);
 
+  const plainText = mimeType.startsWith('text/') ? buffer.toString('utf8').trim() : '';
+  const isUrl = /^https?:\/\/\S+$/i.test(plainText);
+
   try {
     const file = await File.create({
       userId,
@@ -160,6 +163,15 @@ export const createFileFromDataUrl = async (
       sha256,
       size: buffer.length,
       processingStatus: 'pending',
+      ...(plainText
+        ? {
+            extracted: {
+              text: plainText,
+              summary: isUrl ? plainText : plainText.slice(0, 240),
+              tags: [isUrl ? 'link' : 'note'],
+            },
+          }
+        : {}),
     });
 
     return { file, deduped: false };

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { savedFileToBrainItem } from "../../config/memoryMappers";
 import type { SavedFile } from "../../types/file";
 
 export type CaptureType = "note" | "link" | "image" | "voice" | "file";
@@ -438,42 +439,7 @@ export const useUserStore = create<UserState>()(
 
           const remoteItems: BrainItem[] = files.map((file) => {
             const existing = existingByRemoteId.get(file.id);
-            const mime = file.mimeType.toLowerCase();
-            const inferredType: CaptureType = mime.startsWith("image/")
-              ? "image"
-              : mime.startsWith("audio/")
-                ? "voice"
-                : mime.startsWith("text/")
-                  ? "note"
-                  : "file";
-
-            return {
-              id: existing?.id ?? `remote-${file.id}`,
-              title: file.title,
-              type: existing?.type ?? inferredType,
-              snippet:
-                file.summary ||
-                existing?.snippet ||
-                `${file.collection} • ${file.mimeType}`,
-              timestamp: new Date(file.createdAt).toLocaleDateString(),
-              collection: file.collection,
-              tags:
-                file.tags.length > 0
-                  ? file.tags
-                  : existing?.tags ?? [inferredType],
-              localUri: existing?.localUri,
-              mediaUrl: file.url,
-              mimeType: file.mimeType,
-              remoteId: file.id,
-              uploadStatus: "uploaded",
-              jobId: existing?.jobId,
-              jobStatus:
-                file.processingStatus === "ready"
-                  ? "DONE"
-                  : file.processingStatus === "failed"
-                    ? "FAILED"
-                    : existing?.jobStatus,
-            };
+            return savedFileToBrainItem(file, "sync", existing);
           });
 
           const syncedRemoteIds = new Set(files.map((f) => f.id));
