@@ -22,7 +22,7 @@ const pages = {
     sections: [
       ["Account and device", "Orbi stores profile details, session tokens, memories and preferences on this device. Your chosen profile photo and recent search list are local. Other people with access to an unlocked device may see this data."],
       ["Data sent to services", "Sign-in uses the API and may use Google or an email delivery service. Saved content, uploads and submitted searches may reach the backend. Depending on server settings, an AI provider may process content for indexing and answers."],
-      ["Files and permissions", "Media and selected folders are indexed locally for browsing. File index sync can send file names, paths, identifiers, sizes and timestamps. Uploading a file sends its contents. Screenshot capture can save and upload screenshots when enabled."],
+      ["Files and permissions", "All files access lets Android builds read and manage shared storage. Its file list stays in memory. Media and selected folders are indexed locally for browsing. File index sync can send file names, paths, identifiers, sizes and timestamps. Uploading a file sends its contents. Screenshot capture can save and upload screenshots when enabled."],
       ["Your controls", "Manage future indexing sync, screenshot capture and search history under Profile → Privacy & Security. Disabling a setting does not erase existing server copies. Manage camera, microphone and media access in device settings."],
       ["Retention and requests", "Signing out can leave cached account data on this device. Clearing app data can permanently remove unsynced items. Delete individual memories from their details. For server data access, correction or deletion, contact support."],
     ],
@@ -32,7 +32,7 @@ const pages = {
     sections: [
       ["Save a link or note", "Tap + and choose Link or Note. Paste a website address or write your note, select a collection and tap Save Memory. Open a link from its details using Open website."],
       ["Find a memory", "Tap the Home search bar, enter a phrase and submit. Choose a filter to narrow results. Clear the input to revisit searches or remove history."],
-      ["Browse your files", "Open Files and allow media access or pick a folder. Tap a category to filter, pull down to refresh and use the upload icon to save a copy. Only accessible files are shown."],
+      ["Browse your files", "On Android 11 or later in the Orbi APK, open Files → Allow all files access, enable Orbi and return. For limited access, allow media or pick a folder. Tap a category to filter, pull down to refresh and use the upload icon to save a copy. Only accessible files are shown."],
       ["Export a copy", "Choose Profile → Export Memories. On Android, select a writable folder and allow access. The JSON contains text, collections and file details. Save photos, recordings and videos separately."],
       ["Fix sync problems", "Check your connection, sign in and pull down on Home. Keep local originals until upload succeeds. For missing codes, check spam and request a new code. Never send your password or code to support."],
     ],

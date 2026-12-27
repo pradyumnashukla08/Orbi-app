@@ -25,7 +25,7 @@ module.exports = (config) => {
     await fs.writeFile(path.join(dir, "orbi_network_security.xml"), `<network-security-config>
   <base-config cleartextTrafficPermitted="false" />
   <domain-config cleartextTrafficPermitted="true">
-    <domain>${api.hostname}</domain>
+    <domain includeSubdomains="false">${api.hostname}</domain>
   </domain-config>
 </network-security-config>`);
     return mod;

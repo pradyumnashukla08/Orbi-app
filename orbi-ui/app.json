@@ -28,6 +28,7 @@
       "./plugins/withLanApi.js",
       "./plugins/withReleaseProguard.js",
       "expo-router",
+      "expo-sharing",
       [
         "expo-image-picker",
         {

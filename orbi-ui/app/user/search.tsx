@@ -80,7 +80,7 @@ const AISearch = () => {
     clearRecentSearches,
     accessToken,
   } = useUserStore();
-  const deviceFiles = useDeviceFilesStore((state) => state.files);
+  const deviceFiles = useDeviceFilesStore((state) => state.sharedFiles ?? state.files);
 
   const [aiAnswer, setAiAnswer] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<BrainItem | null>(null);

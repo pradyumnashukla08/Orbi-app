@@ -42,7 +42,7 @@ export type DeviceFileCategory =
   | "archive"
   | "other";
 
-export type DeviceFileSource = "media" | "folder";
+export type DeviceFileSource = "media" | "folder" | "shared";
 
 export type DeviceFileItem = {
   id?: string;
