@@ -9,9 +9,9 @@ import {
   ScrollView,
   View,
 } from "react-native";
-import { File } from "expo-file-system";
+import { File, Paths } from "expo-file-system";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, usePathname } from "expo-router";
 import Toast from "react-native-toast-message";
 import { Ionicons } from "@expo/vector-icons";
 import AppText from "../components/common/AppText";
@@ -105,6 +105,9 @@ const toCaptureType = (category: DeviceFileCategory): CaptureType => {
 };
 
 const DeviceFilesScreen = () => {
+  const isTab = usePathname() === "/user/files";
+  const [limit, setLimit] = useState(40);
+  const [disk, setDisk] = useState<{ total: number; free: number } | null>(null);
   const {
     files,
     grantedFolders,
@@ -143,6 +146,15 @@ const DeviceFilesScreen = () => {
     return { byCat, totalBytes };
   }, [files]);
 
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    try {
+      const total = Paths.totalDiskSpace;
+      if (total > 0) setDisk({ total, free: Paths.availableDiskSpace });
+    } catch { setDisk(null); }
+  }, [files]);
+  useEffect(() => setLimit(40), [activeCategory, query]);
+
   const filteredFiles = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
     return files
@@ -155,7 +167,7 @@ const DeviceFilesScreen = () => {
           item.mimeType.toLowerCase().includes(trimmed)
         );
       })
-      .slice(0, 200);
+      .sort((a, b) => Date.parse(b.modifiedAt) - Date.parse(a.modifiedAt));
   }, [files, activeCategory, query]);
 
   const handleGrantMedia = async () => {
@@ -276,14 +288,14 @@ const DeviceFilesScreen = () => {
         {/* Header */}
         <View className="flex-row items-center justify-between pb-4 pt-2">
           <View className="flex-1 flex-row items-center gap-3 pr-2">
-            <Pressable
+            {!isTab && <Pressable
               accessibilityLabel="Go back"
               accessibilityRole="button"
               onPress={() => router.back()}
               className="h-10 w-10 items-center justify-center rounded-full border border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
             >
               <Ionicons name="chevron-back" size={18} color="#334155" />
-            </Pressable>
+            </Pressable>}
 
             <View className="flex-1">
               <AppText className="text-2xl font-bold text-zinc-900">Device Files</AppText>
@@ -324,6 +336,15 @@ const DeviceFilesScreen = () => {
           </View>
         </View>
 
+        {disk && (
+          <View className="mb-4 rounded-3xl bg-blue-50 p-4">
+            <AppText className="font-bold text-zinc-900">Device storage</AppText>
+            <View className="my-3 h-2 overflow-hidden rounded-full bg-blue-100">
+              <View className="h-full rounded-full bg-blue-600" style={{ width: `${100 * (1 - disk.free / disk.total)}%` }} />
+            </View>
+            <AppText className="text-sm text-slate-600">{formatFileSize(disk.free)} free of {formatFileSize(disk.total)}</AppText>
+          </View>
+        )}
         {/* Access Setup Banner */}
         {(!hasMediaAccess && Platform.OS !== "web") || grantedFolders.length === 0 ? (
           <View className="mb-5 rounded-3xl border border-blue-200 bg-blue-50/70 p-4">
@@ -478,7 +499,7 @@ const DeviceFilesScreen = () => {
         {/* Indexed File List */}
         <AppText className="mb-2.5 text-sm font-bold text-slate-600">
           {filteredFiles.length > 0
-            ? `Files (${filteredFiles.length}${files.length > 200 ? "+" : ""})`
+            ? "Recent files (" + filteredFiles.length + ")"
             : "Files"}
         </AppText>
 
@@ -486,15 +507,15 @@ const DeviceFilesScreen = () => {
           <View className="items-center rounded-3xl border border-orbi-border bg-orbi-card p-8">
             <Ionicons name="folder-open-outline" size={28} color="#94A3B8" />
             <AppText className="mt-2.5 text-base font-bold text-zinc-900">
-              No device files indexed yet
+              {files.length ? "No matching files" : "No device files indexed yet"}
             </AppText>
             <AppText className="mt-1 text-center text-sm text-slate-500">
-              Allow Media Library or grant a folder above to browse files here.
+              {files.length ? "Try a different keyword or category." : "Allow media or folder access to see files here."}
             </AppText>
           </View>
         ) : (
           <View className="gap-2.5">
-            {filteredFiles.map((item) => {
+            {filteredFiles.slice(0, limit).map((item) => {
               const meta =
                 CATEGORIES.find((c) => c.key === item.category) ?? CATEGORIES[5];
               const showThumb =
@@ -578,6 +599,9 @@ const DeviceFilesScreen = () => {
               );
             })}
           </View>
+        )}
+        {filteredFiles.length > limit && (
+          <Button title="Show more files" onPress={() => setLimit(value => value + 40)} />
         )}
       </ScrollView>
 

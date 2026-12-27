@@ -34,6 +34,7 @@ export type BrainItem = {
   title: string;
   type: CaptureType;
   snippet: string;
+  originalText?: string;
   timestamp: string;
   collection: string;
   tags: string[];
@@ -65,6 +66,11 @@ export type UserState = {
   collections: Collection[];
   outbox: PendingUpload[];
   recentSearches: string[];
+  avatar: string | null;
+  saveHistory: boolean;
+  autoScreenshots: boolean;
+  syncFileIndex: boolean;
+  rememberSearch: (query: string) => void;
   searchQuery: string;
   activeFilter: "all" | CaptureType;
   aiProcessedCount: number;
@@ -72,7 +78,7 @@ export type UserState = {
   refreshToken: string | null;
 
   accountEmail: string;
-  accounts: Record<string, Pick<UserState, "items" | "collections" | "recentSearches" | "plan" | "aiProcessedCount">>;
+  accounts: Record<string, Pick<UserState, "items" | "collections" | "recentSearches" | "avatar" | "saveHistory" | "autoScreenshots" | "syncFileIndex" | "plan" | "aiProcessedCount">>;
   // Actions
   setHasHydrated: (hydrated: boolean) => void;
   login: (name?: string, email?: string) => void;
@@ -208,7 +214,8 @@ const removeMemoryState = (
   };
 };
 
-const emptyAccount = { items: [], collections: INITIAL_COLLECTIONS.map(c => ({...c, count: 0})), recentSearches: [], plan: "Free", aiProcessedCount: 0 };
+const defaults = { avatar: null, saveHistory: true, autoScreenshots: false, syncFileIndex: false };
+const emptyAccount = { ...defaults, items: [], collections: INITIAL_COLLECTIONS.map(c => ({...c, count: 0})), recentSearches: [], plan: "Free", aiProcessedCount: 0 };
 
 export const useUserStore = create<UserState>()(
   persist(
@@ -221,12 +228,17 @@ export const useUserStore = create<UserState>()(
       items: INITIAL_ITEMS,
       collections: INITIAL_COLLECTIONS,
       outbox: [],
-      recentSearches: [
-        "startup ideas",
-        "design inspiration",
-        "travel plan",
-        "resume pdf",
-      ],
+      ...defaults,
+      recentSearches: [],
+      rememberSearch: (query) => {
+        const term = query.trim();
+        if (!term) return;
+        set(state => state.saveHistory ? {
+          recentSearches: [term, ...state.recentSearches.filter(
+            previous => previous.toLowerCase() !== term.toLowerCase()
+          )].slice(0, 20),
+        } : state);
+      },
       searchQuery: "",
       activeFilter: "all",
       aiProcessedCount: 12,
@@ -240,7 +252,7 @@ export const useUserStore = create<UserState>()(
       login: (name, email) =>
         set((state) => ({
           accountEmail: email ?? state.accountEmail,
-          ...(email && (state.accountEmail || state.userEmail) !== email ? (state.accounts[email] ?? emptyAccount) : {}),
+          ...(email && (state.accountEmail || state.userEmail) !== email ? { ...emptyAccount, ...state.accounts[email] } : {}),
           isAuthenticated: true,
           userName: name !== undefined ? name : state.userName,
           userEmail: email !== undefined ? email : state.userEmail,
@@ -250,6 +262,10 @@ export const useUserStore = create<UserState>()(
         set((state) => ({
           accountEmail: "",
           accounts: state.accountEmail ? { ...state.accounts, [state.accountEmail]: {
+            avatar: state.avatar,
+            saveHistory: state.saveHistory,
+            autoScreenshots: state.autoScreenshots,
+            syncFileIndex: state.syncFileIndex,
             items: state.items, collections: state.collections, recentSearches: state.recentSearches,
             plan: state.plan, aiProcessedCount: state.aiProcessedCount
           } } : state.accounts,
@@ -450,8 +466,11 @@ export const useUserStore = create<UserState>()(
             return {
               id: existing?.id ?? `remote-${file.id}`,
               title: file.title,
-              type: existing?.type ?? inferredType,
+              type: file.clientId?.startsWith("link-") ? "link" : existing?.type ?? inferredType,
+              originalText: existing?.originalText ?? file.originalText,
               snippet:
+                existing?.originalText || file.originalText ||
+                ((existing?.type === "note" || existing?.type === "link") && existing.snippet) ||
                 file.summary ||
                 existing?.snippet ||
                 `${file.collection} • ${file.mimeType}`,
@@ -489,6 +508,7 @@ export const useUserStore = create<UserState>()(
             if (item.remoteId && syncedRemoteIds.has(item.remoteId)) return false;
             if (item.remoteId && !syncedRemoteIds.has(item.remoteId)) return false;
             const key = `${item.collection.trim().toLowerCase()}::${item.title.trim().toLowerCase()}`;
+            if (item.type === "link" || item.type === "note") return true;
             if (syncedClientKeys.has(key)) return false;
             return true;
           });
@@ -533,6 +553,10 @@ export const useUserStore = create<UserState>()(
       name: "orbi-user-storage",
       storage: createJSONStorage(() => AsyncStorage),
       onRehydrateStorage: () => (state) => {
+        // Remove the exact demo history persisted by earlier builds.
+        if (state?.recentSearches.join("|") === "startup ideas|design inspiration|travel plan|resume pdf") {
+          state.clearRecentSearches();
+        }
         state?.setHasHydrated(true);
       },
       partialize: (state) => ({
@@ -543,6 +567,10 @@ export const useUserStore = create<UserState>()(
         collections: state.collections,
         outbox: state.outbox,
         recentSearches: state.recentSearches,
+        avatar: state.avatar,
+        saveHistory: state.saveHistory,
+        autoScreenshots: state.autoScreenshots,
+        syncFileIndex: state.syncFileIndex,
         accountEmail: state.accountEmail,
         accounts: state.accounts,
         plan: state.plan,

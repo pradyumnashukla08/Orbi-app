@@ -10,6 +10,7 @@ export type SavedFile = {
   size: number;
   processingStatus: FileProcessingStatus;
   summary: string | null;
+  originalText?: string;
   tags: string[];
   createdAt: string;
 };

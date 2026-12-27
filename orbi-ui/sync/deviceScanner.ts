@@ -403,6 +403,7 @@ export const scanGrantedFolder = async (folder: GrantedFolder): Promise<number> 
 let activeSyncPromise: Promise<void> | null = null;
 
 export const syncDeviceIndexToBackend = async (): Promise<void> => {
+  if (!useUserStore.getState().syncFileIndex) return;
   if (activeSyncPromise) return activeSyncPromise;
 
   const token = useUserStore.getState().accessToken;
@@ -414,6 +415,7 @@ export const syncDeviceIndexToBackend = async (): Promise<void> => {
       if (allFiles.length === 0) return;
 
       for (let i = 0; i < allFiles.length; i += SYNC_BATCH_SIZE) {
+        if (!useUserStore.getState().syncFileIndex || token !== useUserStore.getState().accessToken) return;
         const chunk = allFiles.slice(i, i + SYNC_BATCH_SIZE).map((item) => ({
           deviceFileId: item.deviceFileId,
           name: item.name,

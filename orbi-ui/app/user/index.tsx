@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { BackHandler, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { BackHandler, Image, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
-import Toast from "react-native-toast-message";
 import { Ionicons } from "@expo/vector-icons";
 import AppText from "../../components/common/AppText";
 import OrbiMark from "../../components/common/OrbiMark";
@@ -15,8 +14,7 @@ import MemoryDetailModal from "../../components/user/MemoryDetailModal";
 import VoiceAssistantModal from "../../components/user/VoiceAssistantModal";
 import type { BrainItem, CaptureType } from "../../stores/user/useUserStore";
 import { useUserStore } from "../../stores/user/useUserStore";
-import { useDeviceFilesStore } from "../../stores/user/useDeviceFilesStore";
-import { saveTextMemoryWithSync, syncRemoteMemories } from "../../sync/remoteSync";
+import { syncRemoteMemories } from "../../sync/remoteSync";
 import type { SavedFile } from "../../types/file";
 
 const QUICK_ACTIONS: {
@@ -74,12 +72,12 @@ const Home = () => {
   const [previewFile, setPreviewFile] = useState<SavedFile | null>(null);
   const [voiceModalVisible, setVoiceModalVisible] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const { userName, items, collections, aiProcessedCount, setSearchQuery, isAuthenticated, hasHydrated, accessToken } =
+  const { avatar, userName, items, collections, aiProcessedCount, setSearchQuery, isAuthenticated, hasHydrated, accessToken } =
     useUserStore();
-  const deviceFilesCount = useDeviceFilesStore((state) => state.files.length);
+
 
   const openMemory = (item: BrainItem) => {
-    const preview = brainItemToPreviewFile(item);
+    const preview = item.type === "link" || item.type === "note" ? null : brainItemToPreviewFile(item);
     if (preview) {
       setPreviewFile(preview);
       return;
@@ -120,47 +118,8 @@ const Home = () => {
     }
   };
 
-  const handleQuickCapture = (type: CaptureType, label: string) => {
-    if (type === "image" || type === "voice") {
-      router.push("/user/capture");
-      return;
-    }
-
-    const timeLabel = new Date().toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    void saveTextMemoryWithSync({
-      title: `Quick ${label} Entry`,
-      collection: "Ideas",
-      text: `Saved via Quick ${label} at ${timeLabel}`,
-      type,
-      tags: ["quick", type],
-    });
-
-    Toast.show({
-      type: "success",
-      text1: `${label} Saved`,
-      text2: accessToken ? "Syncing to Ideas collection." : "Added to Ideas collection.",
-    });
-  };
-
   const firstName = userName.trim() ? userName.trim().split(" ")[0] : "";
   const greeting = getTimeGreeting();
-
-  const handlePromptChip = (
-    query?: string,
-    route?: "/gallery" | "/user/collections" | "/user/capture" | "/device-files"
-  ) => {
-    if (route) {
-      router.push(route);
-      return;
-    }
-    if (query) {
-      setSearchQuery(query);
-      router.push("/user/search");
-    }
-  };
 
   return (
     <SafeAreaView className="flex-1 bg-orbi-bg">
@@ -190,7 +149,7 @@ const Home = () => {
             onPress={() => router.push("/user/profile")}
             className="h-10 w-10 items-center justify-center rounded-full border border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
           >
-            {firstName ? (
+            {avatar ? <Image source={{ uri: avatar }} className="h-10 w-10 rounded-full" /> : firstName ? (
               <AppText className="text-base font-bold text-orbi-primary">
                 {firstName.charAt(0).toUpperCase()}
               </AppText>
@@ -220,44 +179,6 @@ const Home = () => {
           />
         </View>
 
-        {/* Suggested Prompts */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          className="mb-6 flex-row"
-        >
-          {[
-            { label: "Ask by voice", icon: "mic-outline" as const, voice: true },
-            {
-              label: deviceFilesCount > 0 ? `Phone files (${deviceFilesCount})` : "Phone files",
-              icon: "phone-portrait-outline" as const,
-              route: "/device-files" as const,
-            },
-            { label: "Find recent notes", icon: "sparkles-outline" as const, query: "notes" },
-            { label: "Open Saved Vault", icon: "images-outline" as const, route: "/gallery" as const },
-            { label: "Voice memo", icon: "recording-outline" as const, route: "/user/capture" as const },
-            { label: "Browse collections", icon: "folder-outline" as const, route: "/user/collections" as const },
-          ].map((chip) => (
-            <Pressable
-              key={chip.label}
-              accessibilityRole="button"
-              onPress={() => {
-                if ("voice" in chip && chip.voice) {
-                  setVoiceModalVisible(true);
-                  return;
-                }
-                handlePromptChip(chip.query, chip.route);
-              }}
-              className="mr-2 flex-row items-center gap-1.5 rounded-full border border-orbi-border bg-orbi-card px-3.5 py-2 active:bg-orbi-cardHover"
-            >
-              <Ionicons name={chip.icon} size={14} color="#2563EB" />
-              <AppText className="text-sm font-semibold text-zinc-800">
-                {`${chip.label}\u2009`}
-              </AppText>
-            </Pressable>
-          ))}
-        </ScrollView>
-
         {/* Quick Capture 2x2 Grid */}
         <View className="mb-5">
           <AppText className="mb-2.5 text-sm font-bold text-slate-600">
@@ -269,7 +190,7 @@ const Home = () => {
                 key={action.type}
                 accessibilityLabel={`Capture ${action.label}`}
                 accessibilityRole="button"
-                onPress={() => handleQuickCapture(action.type, action.label)}
+                onPress={() => router.push({ pathname: "/user/capture", params: { mode: action.type, request: String(Date.now()) } })}
                 className="w-[48%] flex-row items-center gap-3 rounded-2xl border border-orbi-border bg-orbi-card p-3.5 active:bg-orbi-cardHover"
               >
                 <View className={`h-10 w-10 items-center justify-center rounded-xl border ${action.bgClass}`}>
@@ -372,6 +293,7 @@ const Home = () => {
         onClose={() => setVoiceModalVisible(false)}
         onSelectItem={openMemory}
         onApplyToSearch={(query) => {
+          useUserStore.getState().rememberSearch(query);
           setSearchQuery(query);
           router.push("/user/search");
         }}

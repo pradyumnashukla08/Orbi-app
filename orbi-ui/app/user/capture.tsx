@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Image, Platform, Pressable, ScrollView, View } from "react-native";
+import { Image, TextInput, Platform, Pressable, ScrollView, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import { useAudioRecorder, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync } from "expo-audio";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { normalizeLink } from "../../config/memoryLink";
+import { router, useLocalSearchParams } from "expo-router";
 import Toast from "react-native-toast-message";
 import { Ionicons } from "@expo/vector-icons";
 import AppText from "../../components/common/AppText";
@@ -37,14 +38,14 @@ const CAPTURE_MODES: {
   {
     type: "note",
     label: "Note",
-    uploadTitle: "Upload Note",
+    uploadTitle: "Save Note",
     icon: "document-text-outline",
     color: "#059669",
   },
   {
     type: "link",
     label: "Link",
-    uploadTitle: "Upload Link",
+    uploadTitle: "Save Link",
     icon: "link-outline",
     color: "#0284C7",
   },
@@ -74,6 +75,10 @@ const CAPTURE_MODES: {
 const Capture = () => {
   const { collections } = useUserStore();
   const [selectedType, setSelectedType] = useState<CaptureType>("image");
+  const { mode, request } = useLocalSearchParams<{ mode?: string; request?: string }>();
+  const [link, setLink] = useState("");
+  const [note, setNote] = useState("");
+  const isText = selectedType === "link" || selectedType === "note";
   const [asset, setAsset] = useState<PendingAsset | null>(null);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recording, setRecording] = useState(false);
@@ -98,6 +103,11 @@ const Capture = () => {
     setAsset(null);
     setUploadError(null);
   };
+
+  useEffect(() => {
+    const target = CAPTURE_MODES.find(entry => entry.type === mode);
+    if (target) handleSelectType(target.type);
+  }, [mode, request]);
 
   const pickImage = async (): Promise<PendingAsset | null> => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -327,24 +337,25 @@ const Capture = () => {
           text2: `Uploading to ${selectedCollection} in the background.`,
         });
       } else {
-        const timeLabel = new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        });
-        const itemTitle = `${activeMode.label} (${timeLabel})`;
-
-        await saveTextMemoryWithSync({
-          title: itemTitle,
+        const text = selectedType === "link" ? normalizeLink(link) : note.trim();
+        if (!text) {
+          setUploadError(selectedType === "link" ? "Enter a web address like example.com." : "Write a note before saving.");
+          return;
+        }
+        const savedId = await saveTextMemoryWithSync({
+          title: selectedType === "link" ? new URL(text).hostname : text.split("\n")[0].slice(0, 80),
           collection: selectedCollection,
-          text: `Saved ${activeMode.label.toLowerCase()} in ${selectedCollection} at ${timeLabel}`,
+          text,
           type: selectedType,
           tags: [selectedType.toLowerCase()],
         });
 
+        const failed = useUserStore.getState().items.find(item => item.id === savedId)?.uploadStatus === "failed";
+        if (selectedType === "link") setLink(""); else setNote("");
         Toast.show({
-          type: "success",
-          text1: "Memory Saved",
-          text2: `Saved to ${selectedCollection}.`,
+          type: failed ? "info" : "success",
+          text1: failed ? "Saved on this device" : "Memory Saved",
+          text2: failed ? "Cloud upload failed. Your local copy is available." : "Saved to " + selectedCollection + ".",
         });
       }
 
@@ -367,6 +378,7 @@ const Capture = () => {
   return (
     <SafeAreaView className="flex-1 bg-orbi-bg">
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: 90 }}
         showsVerticalScrollIndicator={false}
         className="flex-1 px-5"
@@ -403,7 +415,7 @@ const Capture = () => {
                   key={mode.type}
                   accessibilityLabel={`Select capture type ${mode.label}`}
                   accessibilityRole="button"
-                  disabled={recording}
+                  disabled={recording || isSubmitting}
                   onPress={() => handleSelectType(mode.type)}
                   className={`w-[48%] flex-row items-center gap-2.5 rounded-2xl border px-4 py-3 ${
                     isSelected
@@ -432,9 +444,28 @@ const Capture = () => {
         {/* Upload & Collection Card */}
         <View className="mb-5 gap-4 rounded-3xl border border-orbi-border bg-orbi-card p-4">
           <View>
-            <AppText className="mb-2 text-sm font-bold text-slate-700">Upload</AppText>
+            <AppText className="mb-2 text-sm font-bold text-slate-700">{isText ? activeMode.label : "Upload"}</AppText>
 
-            {showImagePreview && asset ? (
+            {isText ? (
+              <TextInput
+                accessibilityLabel={selectedType === "link" ? "Website URL" : "Note text"}
+                value={selectedType === "link" ? link : note}
+                onChangeText={value => {
+                  setUploadError(null);
+                  if (selectedType === "link") setLink(value); else setNote(value);
+                }}
+                maxLength={selectedType === "link" ? 8192 : 30000}
+                editable={!isSubmitting}
+                multiline={selectedType === "note"}
+                autoCapitalize={selectedType === "link" ? "none" : "sentences"}
+                autoCorrect={selectedType !== "link"}
+                keyboardType={selectedType === "link" ? "url" : "default"}
+                placeholder={selectedType === "link" ? "https://example.com" : "Write a note…"}
+                placeholderTextColor="#64748B"
+                style={{ minHeight: selectedType === "link" ? 52 : 144, textAlignVertical: "top" }}
+                className="rounded-2xl border border-orbi-border bg-orbi-bg p-4 text-base text-zinc-900"
+              />
+            ) : showImagePreview && asset ? (
               <View className="overflow-hidden rounded-2xl border border-blue-300 bg-orbi-bg">
                 <Image
                   key={asset.uri}

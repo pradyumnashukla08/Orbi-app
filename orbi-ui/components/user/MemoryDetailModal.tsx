@@ -1,3 +1,5 @@
+import { Linking } from "react-native";
+import { normalizeLink } from "../../config/memoryLink";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, View } from "react-native";
 import { isAxiosError } from "axios";
@@ -97,6 +99,7 @@ const MemoryDetailModal = ({ item, visible, onClose, onDeleted }: MemoryDetailMo
     return null;
   }
 
+  const link = item.type === "link" ? normalizeLink(item.snippet) : null;
   const config = TYPE_CONFIG[item.type] ?? TYPE_CONFIG.note;
 
   const handleSave = () => {
@@ -263,6 +266,17 @@ const MemoryDetailModal = ({ item, visible, onClose, onDeleted }: MemoryDetailMo
               )}
             </View>
           ) : null}
+
+          <ScrollView style={{ maxHeight: 148 }} nestedScrollEnabled>
+            <AppText selectable className="mb-4 text-base leading-6 text-zinc-800">{item.snippet}</AppText>
+          </ScrollView>
+          {link && (
+            <Pressable accessibilityRole="link" accessibilityLabel="Open saved link"
+              onPress={() => Linking.openURL(link).catch(() => Toast.show({ type: "error", text1: "Could not open link" }))}
+              className="mb-5 rounded-xl bg-blue-50 p-3">
+              <AppText className="text-center font-bold text-blue-700">Open website ↗</AppText>
+            </Pressable>
+          )}
 
           {/* Collection Picker */}
           <View className="mb-5">

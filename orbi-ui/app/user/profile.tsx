@@ -1,3 +1,7 @@
+import { Image } from "react-native";
+import * as ImagePicker from "expo-image-picker";
+import { File, Paths } from "expo-file-system";
+import { exportMemories } from "../../config/exportMemories";
 import { useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -20,6 +24,7 @@ import { useUserStore } from "../../stores/user/useUserStore";
 
 const Profile = () => {
   const {
+    avatar,
     userName,
     userEmail,
     accessToken,
@@ -27,7 +32,7 @@ const Profile = () => {
     collections,
     aiProcessedCount,
     setUserProfile,
-    clearRecentSearches,
+    recentSearches,
     logout,
   } = useUserStore();
 
@@ -62,21 +67,57 @@ const Profile = () => {
     });
   };
 
-  const handleExportData = () => {
-    Toast.show({
-      type: "success",
-      text1: "Export Ready",
-      text2: `${items.length} memories and ${collections.length} collections prepared.`,
-    });
+  const [exporting, setExporting] = useState(false);
+  const [picking, setPicking] = useState(false);
+
+  const changePhoto = async (remove = false) => {
+    const account = useUserStore.getState().accountEmail;
+    setPicking(true);
+    try {
+      let next: string | null = null;
+      if (!remove) {
+        const result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.65,
+          base64: Platform.OS === "web",
+        });
+        if (result.canceled || account !== useUserStore.getState().accountEmail) return;
+        const photo = result.assets[0];
+        if (Platform.OS === "web") {
+          if (!photo.base64 || photo.base64.length > 1500000) {
+            Toast.show({ type: "error", text1: "Choose a photo smaller than 1 MB" });
+            return;
+          }
+          next = "data:" + (photo.mimeType || "image/jpeg") + ";base64," + photo.base64;
+        } else {
+          const source = new File(photo.uri);
+          const target = new File(Paths.document, "orbi-avatar-" + Date.now() + (source.extension || ".jpg"));
+          source.copy(target);
+          next = target.uri;
+        }
+      }
+      useUserStore.setState({ avatar: next });
+      if (Platform.OS !== "web" && avatar?.startsWith(Paths.document.uri + "orbi-avatar-")) {
+        const old = new File(avatar);
+        if (old.exists) old.delete();
+      }
+    } catch {
+      Toast.show({ type: "error", text1: "Could not update photo", text2: "Check photo access and available space." });
+    } finally { setPicking(false); }
   };
 
-  const handleClearSearches = () => {
-    clearRecentSearches();
-    Toast.show({
-      type: "info",
-      text1: "Search History Cleared",
-      text2: "Recent search terms have been reset.",
-    });
+  const handleExportData = async () => {
+    setExporting(true);
+    try {
+      const message = await exportMemories(items, collections);
+      if (message) Toast.show({ type: "success", text1: message });
+    } catch {
+      Toast.show({ type: "error", text1: "Export failed", text2: "Check storage space and folder access." });
+    } finally { setExporting(false); }
+  };
+
+  const openHistory = () => {
+    useUserStore.getState().setSearchQuery("");
+    router.push("/user/search");
   };
 
   const handleLogout = async () => {
@@ -120,7 +161,7 @@ const Profile = () => {
           <View className="flex-row items-center justify-between">
             <View className="flex-1 flex-row items-center gap-3 pr-2">
               <View className="h-12 w-12 items-center justify-center rounded-full border border-blue-200 bg-blue-50">
-                {userName.trim() ? (
+                {avatar ? <Image source={{ uri: avatar }} className="h-12 w-12 rounded-full" /> : userName.trim() ? (
                   <AppText className="text-xl font-bold text-orbi-primary">
                     {userName.trim().charAt(0).toUpperCase()}
                   </AppText>
@@ -167,6 +208,14 @@ const Profile = () => {
             </Pressable>
           </View>
 
+          <View className="mt-3 flex-row gap-5">
+            <Pressable accessibilityRole="button" accessibilityLabel="Choose profile photo" disabled={picking} onPress={() => changePhoto()} className="py-2">
+              <AppText className="font-bold text-blue-700">{picking ? "Updating…" : avatar ? "Change photo" : "Add profile photo"}</AppText>
+            </Pressable>
+            {avatar && <Pressable accessibilityRole="button" accessibilityLabel="Remove profile photo" disabled={picking} onPress={() => changePhoto(true)} className="py-2">
+              <AppText className="font-bold text-rose-700">Remove photo</AppText>
+            </Pressable>}
+          </View>
           <View className="mt-4 flex-row border-t border-orbi-border pt-3.5">
             <View className="flex-1 items-center border-r border-orbi-border px-1">
               <AppText className="w-full text-center text-xl font-bold text-zinc-900">
@@ -227,7 +276,7 @@ const Profile = () => {
             <Pressable
               accessibilityLabel="Export Memories"
               accessibilityRole="button"
-              onPress={handleExportData}
+              disabled={exporting} onPress={handleExportData}
               className="flex-row items-center justify-between border-b border-orbi-border p-4 active:bg-orbi-cardHover"
             >
               <View className="flex-1 flex-row items-center gap-3 pr-2">
@@ -236,10 +285,10 @@ const Profile = () => {
                 </View>
                 <View className="flex-1">
                   <AppText className="text-base font-bold text-zinc-900">
-                    Export Memories
+                    {exporting ? "Exporting…" : "Export Memories"}
                   </AppText>
                   <AppText className="mt-0.5 text-sm text-slate-500">
-                    Backup notes, links, and items
+                    JSON with notes, links and file details. Media files excluded.
                   </AppText>
                 </View>
               </View>
@@ -247,21 +296,21 @@ const Profile = () => {
             </Pressable>
 
             <Pressable
-              accessibilityLabel="Clear Search History"
+              accessibilityLabel="Search History"
               accessibilityRole="button"
-              onPress={handleClearSearches}
+              onPress={openHistory}
               className="flex-row items-center justify-between border-b border-orbi-border p-4 active:bg-orbi-cardHover"
             >
               <View className="flex-1 flex-row items-center gap-3 pr-2">
                 <View className="h-9 w-9 items-center justify-center rounded-xl border border-orbi-border bg-orbi-bg">
-                  <Ionicons name="trash-outline" size={18} color="#334155" />
+                  <Ionicons name="time-outline" size={18} color="#334155" />
                 </View>
                 <View className="flex-1">
                   <AppText className="text-base font-bold text-zinc-900">
-                    Clear Search History
+                    Search History
                   </AppText>
                   <AppText className="mt-0.5 text-sm text-slate-500">
-                    Remove recent query suggestions
+                    {recentSearches.length} saved · Review or clear searches
                   </AppText>
                 </View>
               </View>
@@ -271,13 +320,7 @@ const Profile = () => {
             <Pressable
               accessibilityLabel="Privacy and Data Security"
               accessibilityRole="button"
-              onPress={() =>
-                Toast.show({
-                  type: "info",
-                  text1: "Privacy & Security",
-                  text2: "Your memories are encrypted and stored privately.",
-                })
-              }
+              onPress={() => router.push("/guide?page=security")}
               className="flex-row items-center justify-between border-b border-orbi-border p-4 active:bg-orbi-cardHover"
             >
               <View className="flex-1 flex-row items-center gap-3 pr-2">
@@ -289,7 +332,7 @@ const Profile = () => {
                     Privacy & Security
                   </AppText>
                   <AppText className="mt-0.5 text-sm text-slate-500">
-                    On-device storage and encryption
+                    Search history, screenshots and permissions
                   </AppText>
                 </View>
               </View>
@@ -299,13 +342,7 @@ const Profile = () => {
             <Pressable
               accessibilityLabel="Help and Support"
               accessibilityRole="button"
-              onPress={() =>
-                Toast.show({
-                  type: "info",
-                  text1: "Orbi Guides",
-                  text2: "Use the + tab to save notes, links, and voice memos.",
-                })
-              }
+              onPress={() => router.push("/guide?page=help")}
               className="flex-row items-center justify-between p-4 active:bg-orbi-cardHover"
             >
               <View className="flex-1 flex-row items-center gap-3 pr-2">
@@ -326,6 +363,10 @@ const Profile = () => {
           </View>
         </View>
 
+        <View className="mb-5 flex-row flex-wrap justify-around">
+          <AppText accessibilityRole="link" onPress={() => router.push("/guide?page=terms")} className="py-2 font-semibold text-blue-700">Terms & Conditions</AppText>
+          <AppText accessibilityRole="link" onPress={() => router.push("/guide?page=privacy")} className="py-2 font-semibold text-blue-700">Privacy Policy</AppText>
+        </View>
         <Button
           title="Log Out"
           variant="danger"
