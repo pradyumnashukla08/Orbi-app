@@ -151,13 +151,20 @@ export const searchFiles = async (
     ? new RegExp(`^${escapeRegex(options.collection.trim())}$`, "i")
     : undefined;
 
+  const textPromise = textSearch(userId, trimmed, collectionFilter);
+
   if (env.VECTOR_SEARCH_ENABLED === "true") {
-    const vectorFiles = await vectorSearch(userId, trimmed, collectionFilter);
+    const [vectorFiles, textFiles] = await Promise.all([
+      vectorSearch(userId, trimmed, collectionFilter),
+      textPromise,
+    ]);
     if (vectorFiles.length > 0) {
-      return { files: vectorFiles, mode: "vector" };
+      const merged = dedupeFiles([vectorFiles, textFiles]).slice(0, 20);
+      return { files: merged, mode: "vector" };
     }
+    return { files: textFiles, mode: "text" };
   }
 
-  const textFiles = await textSearch(userId, trimmed, collectionFilter);
+  const textFiles = await textPromise;
   return { files: textFiles, mode: "text" };
 };

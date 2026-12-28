@@ -1,6 +1,8 @@
-import { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ComponentRef } from "react";
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import AppText from "../../components/common/AppText";
 import OrbiMark from "../../components/common/OrbiMark";
@@ -13,11 +15,13 @@ import MemoryDetailModal from "../../components/user/MemoryDetailModal";
 import VoiceAssistantModal from "../../components/user/VoiceAssistantModal";
 import api from "../../config/api";
 import clientCatchError from "../../config/clientCatchError";
+import { deviceFileToBrainItem, runLocalAssistantQuery } from "../../config/localAssistant";
 import { savedFileToBrainItem } from "../../config/memoryMappers";
+import { useKeyboardHeight } from "../../config/useKeyboardHeight";
 import { useUserStore } from "../../stores/user/useUserStore";
 import { useDeviceFilesStore } from "../../stores/user/useDeviceFilesStore";
 import type { BrainItem, CaptureType } from "../../stores/user/useUserStore";
-import type { DeviceFileItem, SavedFile, SearchResponse } from "../../types/file";
+import type { AssistantResponse, SavedFile } from "../../types/file";
 
 const FILTER_TABS: { key: "all" | CaptureType; label: string }[] = [
   { key: "all", label: "All" },
@@ -28,31 +32,14 @@ const FILTER_TABS: { key: "all" | CaptureType; label: string }[] = [
   { key: "voice", label: "Voice" },
 ];
 
-const toBrainItem = (file: SavedFile): BrainItem => savedFileToBrainItem(file, "search");
-
-const deviceFileToBrainItem = (file: DeviceFileItem): BrainItem => ({
-  id: file.deviceFileId,
-  title: file.name,
-  type:
-    file.category === "image"
-      ? "image"
-      : file.category === "audio"
-        ? "voice"
-        : "file",
-  snippet: `On phone • ${file.folderPath}`,
-  timestamp: new Date(file.modifiedAt).toLocaleDateString(),
-  collection: file.folderPath,
-  tags: ["phone", file.category],
-  localUri: file.uri,
-  mimeType: file.mimeType,
-});
-
 const AISearch = () => {
   const {
     items,
+    collections,
     recentSearches,
     searchQuery,
     setSearchQuery,
+    addRecentSearch,
     activeFilter,
     setActiveFilter,
     clearRecentSearches,
@@ -60,11 +47,19 @@ const AISearch = () => {
   } = useUserStore();
   const deviceFiles = useDeviceFilesStore((state) => state.files);
 
+  const [submittedQuery, setSubmittedQuery] = useState<string>("");
   const [aiAnswer, setAiAnswer] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<BrainItem | null>(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [previewFile, setPreviewFile] = useState<SavedFile | null>(null);
   const [remoteResults, setRemoteResults] = useState<BrainItem[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [voiceModalVisible, setVoiceModalVisible] = useState(false);
+
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const searchBarOffsetRef = useRef<number>(0);
+  const keyboardHeight = useKeyboardHeight();
 
   const openMemory = (item: BrainItem) => {
     const preview = brainItemToPreviewFile(item);
@@ -75,139 +70,178 @@ const AISearch = () => {
     setSelectedItem(item);
     setDetailModalVisible(true);
   };
-  const [isSearching, setIsSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const [voiceModalVisible, setVoiceModalVisible] = useState(false);
 
-  const filteredItems = items.filter((item) => {
-    const matchesFilter = activeFilter === "all" || item.type === activeFilter;
-    const matchesQuery =
-      searchQuery.trim().length === 0 ||
-      item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.snippet.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.collection.toLowerCase().includes(searchQuery.toLowerCase());
-
-    return matchesFilter && matchesQuery;
-  });
-
+  const activeTerm = submittedQuery.trim();
   const filteredRemoteResults = remoteResults.filter(
     (item) => activeFilter === "all" || item.type === activeFilter
   );
-  const matchingDeviceItems =
-    searchQuery.trim().length > 0
-      ? deviceFiles
-          .filter((file) => {
-            const mappedType: CaptureType =
-              file.category === "image"
-                ? "image"
-                : file.category === "audio"
-                  ? "voice"
-                  : "file";
-            const matchesFilter = activeFilter === "all" || mappedType === activeFilter;
-            const q = searchQuery.trim().toLowerCase();
-            return (
-              matchesFilter &&
-              (file.name.toLowerCase().includes(q) ||
-                file.folderPath.toLowerCase().includes(q) ||
-                file.category.toLowerCase().includes(q))
-            );
-          })
-          .slice(0, 15)
-          .map(deviceFileToBrainItem)
-      : [];
-  const displayedItems = [
-    ...(remoteResults.length > 0 ? filteredRemoteResults : filteredItems),
-    ...matchingDeviceItems,
-  ];
+  const localPendingResults = activeTerm
+    ? runLocalAssistantQuery({
+        queryText: activeTerm,
+        items: items.filter((item) => !item.remoteId),
+        collections,
+        deviceFiles: [],
+      }).matches.filter((item) => activeFilter === "all" || item.type === activeFilter)
+    : [];
 
-  const runSearch = async (queryText: string) => {
-    const term = queryText.trim();
-    if (term.length === 0) {
-      setSearchError("Enter a keyword or question to search.");
-      return;
-    }
-    setSearchError(null);
+  const seenResultIds = new Set<string>();
+  const displayedItems = [...filteredRemoteResults, ...localPendingResults].filter((item) => {
+    if (seenResultIds.has(item.id)) return false;
+    seenResultIds.add(item.id);
+    return true;
+  });
 
-    if (!accessToken) {
-      const localMatches = items.filter((item) => {
-        const matchesFilter = activeFilter === "all" || item.type === activeFilter;
-        const matchesQuery =
-          item.title.toLowerCase().includes(term.toLowerCase()) ||
-          item.snippet.toLowerCase().includes(term.toLowerCase()) ||
-          item.collection.toLowerCase().includes(term.toLowerCase());
-        return matchesFilter && matchesQuery;
+  const runSearch = useCallback(
+    async (queryText: string) => {
+      const term = queryText.trim();
+      if (term.length === 0) {
+        setSearchError("Enter a keyword or question to search.");
+        return;
+      }
+
+      Keyboard.dismiss();
+      setSearchError(null);
+      setSubmittedQuery(term);
+      setSearchQuery("");
+      addRecentSearch(term);
+
+      if (!accessToken) {
+        const local = runLocalAssistantQuery({
+          queryText: term,
+          items,
+          collections,
+          deviceFiles,
+          isOfflineOrSignedOut: true,
+        });
+        setRemoteResults(local.matches);
+        setAiAnswer(local.reply);
+        return;
+      }
+
+      setIsSearching(true);
+      try {
+        const response = await api.post<AssistantResponse>(
+          "/assistant/ask",
+          {
+            query: term,
+            collections: collections.map((c) => c.name),
+          },
+          {
+            headers: { Authorization: `Bearer ${accessToken}` },
+            timeout: 30000,
+          }
+        );
+
+        const data = response.data.data;
+        const mapped = [
+          ...data.files.map((file) => savedFileToBrainItem(file, "assistant")),
+          ...(data.deviceFiles ?? []).map(deviceFileToBrainItem),
+        ];
+
+        setRemoteResults(mapped);
+        setAiAnswer(data.answer);
+      } catch (error: unknown) {
+        clientCatchError(error);
+        const local = runLocalAssistantQuery({
+          queryText: term,
+          items,
+          collections,
+          deviceFiles,
+        });
+        setRemoteResults(local.matches);
+        setAiAnswer(local.reply);
+      } finally {
+        setIsSearching(false);
+      }
+    },
+    [accessToken, addRecentSearch, collections, deviceFiles, items, setSearchQuery]
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      const incoming = useUserStore.getState().searchQuery.trim();
+      if (incoming) {
+        void runSearch(incoming);
+      }
+    }, [runSearch])
+  );
+
+  useEffect(() => {
+    if (keyboardHeight > 0) {
+      scrollViewRef.current?.scrollTo({
+        y: Math.max(0, searchBarOffsetRef.current - 16),
+        animated: true,
       });
-      setRemoteResults([]);
-      setAiAnswer(
-        localMatches.length > 0
-          ? `Found ${localMatches.length} matching local item${localMatches.length === 1 ? "" : "s"} for "${term}".`
-          : `No local matches for "${term}". Sign in to search cloud-indexed memories.`
-      );
-      return;
     }
-
-    setIsSearching(true);
-    try {
-      const response = await api.get<SearchResponse>("/search", {
-        params: { q: term },
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      const mapped = response.data.data.files.map(toBrainItem);
-      setRemoteResults(mapped);
-      setAiAnswer(
-        mapped.length > 0
-          ? `Found ${mapped.length} matching item${mapped.length === 1 ? "" : "s"} for "${term}".`
-          : `No indexed matches for "${term}" yet. New uploads are processed automatically.`
-      );
-    } catch (error: unknown) {
-      clientCatchError(error);
-    } finally {
-      setIsSearching(false);
-    }
-  };
+  }, [keyboardHeight]);
 
   const handleSearchSubmit = async () => {
     await runSearch(searchQuery);
   };
 
   const handleSelectRecentSearch = (term: string) => {
-    setSearchQuery(term);
     setSearchError(null);
     void runSearch(term);
   };
 
+  const handleClearResults = () => {
+    setSubmittedQuery("");
+    setSearchQuery("");
+    setAiAnswer(null);
+    setRemoteResults([]);
+    setSearchError(null);
+  };
+
   return (
     <SafeAreaView className="flex-1 bg-orbi-bg">
-      <ScrollView
-        contentContainerStyle={{ paddingBottom: 90 }}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        className="flex-1 px-5"
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        className="flex-1"
       >
-        {/* Header */}
-        <View className="flex-row items-center gap-3 pb-3 pt-3">
-          <OrbiMark size="sm" />
-          <View className="flex-1">
-            <AppText className="text-2xl font-bold text-zinc-900">Ask Orbi</AppText>
-            <AppText className="mt-0.5 text-sm text-slate-500">
-              Search notes, links, files, and voice memos
-            </AppText>
+        <ScrollView
+          ref={scrollViewRef}
+          contentContainerStyle={{
+            paddingBottom: 90 + (Platform.OS === "android" ? keyboardHeight : 0),
+          }}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          className="flex-1 px-5"
+        >
+          {/* Header */}
+          <View className="flex-row items-center gap-3 pb-3 pt-3">
+            <OrbiMark size="sm" />
+            <View className="flex-1">
+              <AppText className="text-2xl font-bold text-zinc-900">Ask Orbi</AppText>
+              <AppText className="mt-0.5 text-sm text-slate-500">
+                Search notes, links, files, and voice memos
+              </AppText>
+            </View>
           </View>
-        </View>
 
-        {/* Search Input */}
-        <View className="mb-4">
-          <SearchBar
-            value={searchQuery}
-            onChangeText={(text) => {
-              setSearchQuery(text);
-              setRemoteResults([]);
-              if (searchError) setSearchError(null);
-              if (text.length === 0) setAiAnswer(null);
+          {/* Search Input */}
+          <View
+            className="mb-4"
+            onLayout={(e) => {
+              searchBarOffsetRef.current = e.nativeEvent.layout.y;
             }}
-            onSubmit={handleSearchSubmit}
-            onVoicePress={() => setVoiceModalVisible(true)}
-            placeholder="Ask anything in plain language..."
+          >
+            <SearchBar
+              value={searchQuery}
+              onChangeText={(text) => {
+                setSearchQuery(text);
+                if (searchError) setSearchError(null);
+              }}
+              onFocus={() => {
+                setTimeout(() => {
+                  scrollViewRef.current?.scrollTo({
+                    y: Math.max(0, searchBarOffsetRef.current - 16),
+                    animated: true,
+                  });
+                }, 80);
+              }}
+              onSubmit={handleSearchSubmit}
+              onVoicePress={() => setVoiceModalVisible(true)}
+              placeholder="Ask anything in plain language..."
           />
           {searchError ? (
             <AppText className="mt-1.5 text-sm text-rose-600">{searchError}</AppText>
@@ -278,15 +312,27 @@ const AISearch = () => {
         )}
 
         {/* Search Results or Recent Searches */}
-        {searchQuery.trim().length > 0 ? (
+        {activeTerm.length > 0 || aiAnswer ? (
           <View>
-            <View className="mb-3 flex-row items-center justify-between">
-              <AppText className="text-sm font-bold text-slate-500">
-                Results ({displayedItems.length})
+            <View className="mb-3 flex-row items-center justify-between gap-2">
+              <AppText numberOfLines={1} className="flex-1 text-sm font-bold text-slate-500">
+                {activeTerm
+                  ? `Results for "${activeTerm}" (${displayedItems.length})`
+                  : `Results (${displayedItems.length})`}
               </AppText>
-              {isSearching && (
-                <AppText className="text-sm font-bold text-orbi-primary">Searching…</AppText>
-              )}
+              <View className="flex-row items-center gap-2">
+                {isSearching ? (
+                  <AppText className="text-sm font-bold text-orbi-primary">Asking…</AppText>
+                ) : null}
+                <Pressable
+                  accessibilityLabel="Clear search results"
+                  accessibilityRole="button"
+                  onPress={handleClearResults}
+                  className="rounded-full border border-orbi-border bg-orbi-card px-2.5 py-1 active:bg-orbi-cardHover"
+                >
+                  <AppText className="text-xs font-bold text-slate-600">Clear</AppText>
+                </Pressable>
+              </View>
             </View>
 
             {displayedItems.length === 0 ? (
@@ -352,7 +398,8 @@ const AISearch = () => {
             </View>
           </View>
         )}
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
       <FilePreviewModal
         visible={previewFile !== null}
@@ -397,7 +444,8 @@ const AISearch = () => {
         onClose={() => setVoiceModalVisible(false)}
         onSelectItem={openMemory}
         onApplyToSearch={(query, answer, results) => {
-          setSearchQuery(query);
+          setSubmittedQuery(query);
+          setSearchQuery("");
           setAiAnswer(answer);
           setRemoteResults(results);
           setSearchError(null);

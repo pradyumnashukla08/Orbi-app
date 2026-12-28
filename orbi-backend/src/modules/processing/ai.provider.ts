@@ -22,7 +22,10 @@ export interface AssistantMemoryContext {
   title: string;
   collection: string;
   mimeType: string;
+  text?: string;
   summary?: string;
+  caption?: string;
+  ocrText?: string;
   transcript?: string;
   tags: string[];
   createdAt: string;
@@ -117,6 +120,18 @@ const buildLocalExtraction = (input: AiExtractInput, plainText?: string): AiExtr
   };
 };
 
+const pickSnippet = (item: AssistantMemoryContext): string => {
+  const candidate =
+    item.summary?.trim() ||
+    item.transcript?.trim() ||
+    item.ocrText?.trim() ||
+    item.caption?.trim() ||
+    item.text?.trim() ||
+    '';
+  if (!candidate) return '';
+  return candidate.length > 140 ? `${candidate.slice(0, 137).trimEnd()}...` : candidate;
+};
+
 const buildLocalAnswer = (
   query: string,
   contextItems: AssistantMemoryContext[],
@@ -125,7 +140,7 @@ const buildLocalAnswer = (
   const trimmed = query.trim();
   const asksCollections = /\b(collections?|folders?|categories)\b/i.test(trimmed);
 
-  if (asksCollections && collections && collections.length > 0) {
+  if (asksCollections && collections && collections.length > 0 && contextItems.length === 0) {
     const summaryList = collections
       .slice(0, 8)
       .map((c) => `${c.name} (${c.count})`)
@@ -145,14 +160,35 @@ const buildLocalAnswer = (
     };
   }
 
-  const topTitles = contextItems
-    .slice(0, 4)
-    .map((item) => `"${item.title}" (${item.collection})`)
-    .join(', ');
+  const queryTokens = trimmed
+    .toLowerCase()
+    .replace(/[^\w\s-]/g, ' ')
+    .split(/\s+/)
+    .filter((token) => token.length > 2);
+
+  const ranked = [...contextItems].sort((a, b) => {
+    const aText = `${a.title} ${a.collection} ${a.summary ?? ''} ${a.text ?? ''} ${a.ocrText ?? ''} ${a.transcript ?? ''}`.toLowerCase();
+    const bText = `${b.title} ${b.collection} ${b.summary ?? ''} ${b.text ?? ''} ${b.ocrText ?? ''} ${b.transcript ?? ''}`.toLowerCase();
+    const aScore = queryTokens.reduce((acc, tok) => acc + (aText.includes(tok) ? 1 : 0), 0);
+    const bScore = queryTokens.reduce((acc, tok) => acc + (bText.includes(tok) ? 1 : 0), 0);
+    return bScore - aScore;
+  });
+
+  const highlights = ranked.slice(0, 3).map((item) => {
+    const snippet = pickSnippet(item);
+    return snippet && snippet.toLowerCase() !== item.title.toLowerCase()
+      ? `"${item.title}" [${item.collection}]: ${snippet}`
+      : `"${item.title}" [${item.collection}]`;
+  });
+
+  const prefix =
+    asksCollections && collections && collections.length > 0
+      ? `Collections: ${collections.slice(0, 6).map((c) => `${c.name} (${c.count})`).join(', ')}. `
+      : '';
 
   return {
-    answer: `I found ${contextItems.length} matching memor${contextItems.length === 1 ? 'y' : 'ies'}: ${topTitles}.`,
-    intent: 'search',
+    answer: `${prefix}Found ${contextItems.length} saved memor${contextItems.length === 1 ? 'y' : 'ies'}: ${highlights.join(' • ')}`,
+    intent: 'answer',
     searchQuery: trimmed,
   };
 };
@@ -263,6 +299,9 @@ const parseExtraction = (
   };
 };
 
+const FALLBACK_EXTRACT_MODELS = ['gemini-2.5-flash', 'gemini-3.5-flash-lite'];
+const FALLBACK_EMBED_MODELS = ['gemini-embedding-001', 'gemini-embedding-2'];
+
 const createGeminiProvider = (apiKey: string): AiProvider => {
   const request = async <T>(path: string, body: unknown): Promise<T> => {
     const response = await fetch(`${GEMINI_BASE_URL}/${path}?key=${encodeURIComponent(apiKey)}`, {
@@ -277,6 +316,28 @@ const createGeminiProvider = (apiKey: string): AiProvider => {
     }
 
     return (await response.json()) as T;
+  };
+
+  const requestWithModelFallback = async <T>(
+    primaryModel: string,
+    fallbacks: string[],
+    endpoint: 'generateContent' | 'embedContent',
+    buildBody: (model: string) => unknown,
+  ): Promise<T> => {
+    const candidates = [primaryModel, ...fallbacks.filter((m) => m !== primaryModel)];
+    let lastError: unknown;
+    for (const model of candidates) {
+      try {
+        return await request<T>(`models/${model}:${endpoint}`, buildBody(model));
+      } catch (error: unknown) {
+        lastError = error;
+        const msg = error instanceof Error ? error.message : '';
+        if (!/\((?:400|404)\)/.test(msg)) {
+          throw error;
+        }
+      }
+    }
+    throw lastError;
   };
 
   const inlinePart = async (input: AiExtractInput) => {
@@ -313,12 +374,14 @@ const createGeminiProvider = (apiKey: string): AiProvider => {
         const prompt = promptLines.join('\n');
 
         const parts = binary ? [{ text: prompt }, binary] : [{ text: prompt }];
-        const result = await request<GeminiResponse>(
-          `models/${env.GEMINI_EXTRACT_MODEL}:generateContent`,
-          {
+        const result = await requestWithModelFallback<GeminiResponse>(
+          env.GEMINI_EXTRACT_MODEL,
+          FALLBACK_EXTRACT_MODELS,
+          'generateContent',
+          () => ({
             contents: [{ role: 'user', parts }],
             generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
-          },
+          }),
         );
 
         const raw = result.candidates?.[0]?.content?.parts
@@ -336,13 +399,15 @@ const createGeminiProvider = (apiKey: string): AiProvider => {
       const trimmed = text.trim().slice(0, 8000);
       if (!trimmed) return null;
       try {
-        const result = await request<GeminiEmbeddingResponse>(
-          `models/${env.GEMINI_EMBEDDING_MODEL}:embedContent`,
-          {
-            model: `models/${env.GEMINI_EMBEDDING_MODEL}`,
+        const result = await requestWithModelFallback<GeminiEmbeddingResponse>(
+          env.GEMINI_EMBEDDING_MODEL,
+          FALLBACK_EMBED_MODELS,
+          'embedContent',
+          (model) => ({
+            model: `models/${model}`,
             content: { parts: [{ text: trimmed }] },
             outputDimensionality: env.GEMINI_EMBEDDING_DIM,
-          },
+          }),
         );
         const values = result.embedding?.values;
         return Array.isArray(values) && values.length > 0 ? values : null;
@@ -355,9 +420,11 @@ const createGeminiProvider = (apiKey: string): AiProvider => {
     transcribeAudio: async (audioBuffer, mimeType) => {
       if (!audioBuffer.length || audioBuffer.length > MAX_INLINE_EMBED_BYTES) return null;
       try {
-        const result = await request<GeminiResponse>(
-          `models/${env.GEMINI_EXTRACT_MODEL}:generateContent`,
-          {
+        const result = await requestWithModelFallback<GeminiResponse>(
+          env.GEMINI_EXTRACT_MODEL,
+          FALLBACK_EXTRACT_MODELS,
+          'generateContent',
+          () => ({
             contents: [
               {
                 role: 'user',
@@ -375,7 +442,7 @@ const createGeminiProvider = (apiKey: string): AiProvider => {
               },
             ],
             generationConfig: { temperature: 0 },
-          },
+          }),
         );
         const transcript = result.candidates?.[0]?.content?.parts
           ?.map((part) => part.text ?? '')
@@ -400,20 +467,31 @@ const createGeminiProvider = (apiKey: string): AiProvider => {
           contextItems.length > 0
             ? contextItems
                 .slice(0, 16)
-                .map(
-                  (item, index) =>
-                    `${index + 1}. "${item.title}" [${item.collection}] (${item.mimeType}) — ${
-                      item.summary || item.transcript || 'No summary'
-                    }${item.tags.length > 0 ? ` #${item.tags.join(' #')}` : ''}`,
-                )
+                .map((item, index) => {
+                  const bodyParts = [
+                    item.summary ? `Summary: ${item.summary}` : '',
+                    item.transcript ? `Transcript: ${item.transcript.slice(0, 400)}` : '',
+                    item.ocrText ? `OCR text: ${item.ocrText.slice(0, 400)}` : '',
+                    item.caption ? `Visual: ${item.caption.slice(0, 300)}` : '',
+                    item.text && item.text !== item.summary
+                      ? `Content: ${item.text.slice(0, 500)}`
+                      : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' | ');
+                  return `${index + 1}. "${item.title}" [${item.collection}] (${item.mimeType}) — ${
+                    bodyParts || 'No extracted text'
+                  }${item.tags.length > 0 ? ` #${item.tags.join(' #')}` : ''}`;
+                })
                 .join('\n')
             : 'No saved memories matched directly.';
 
         const prompt = [
-          'You are Orbi, a warm, concise personal memory voice assistant.',
-          'Answer the user request naturally in 1-3 short sentences suited to be read aloud.',
-          'Ground answers in the collections and retrieved memories below when relevant. Never invent saved files or collections that are not listed.',
-          'If the user asks about a specific collection (for example Work, Personal, Ideas, or a custom collection), summarize the items in that collection or state clearly if it currently has 0 items.',
+          'You are Orbi, a warm, precise personal memory assistant.',
+          'Answer the user question directly and accurately in 1-4 concise sentences using ONLY the collections and retrieved memories below.',
+          'Quote exact facts, URLs, names, dates, and key details from the memory content, OCR text, or transcripts when relevant.',
+          'If the user asks about a collection (Work, Personal, Ideas, or a custom collection), summarize the items in that collection or clearly state if it currently has 0 items.',
+          'If the answer is not present in the retrieved memories, say honestly what was not found without inventing anything.',
           'Return ONLY minified JSON with keys: answer, intent, searchQuery.',
           'intent must be one of: "search", "capture", "answer".',
           'searchQuery must be the concise keyword phrase to search saved memories.',
@@ -423,12 +501,14 @@ const createGeminiProvider = (apiKey: string): AiProvider => {
           contextText,
         ].join('\n');
 
-        const result = await request<GeminiResponse>(
-          `models/${env.GEMINI_EXTRACT_MODEL}:generateContent`,
-          {
+        const result = await requestWithModelFallback<GeminiResponse>(
+          env.GEMINI_EXTRACT_MODEL,
+          FALLBACK_EXTRACT_MODELS,
+          'generateContent',
+          () => ({
             contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.3, responseMimeType: 'application/json' },
-          },
+            generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
+          }),
         );
         const raw = result.candidates?.[0]?.content?.parts
           ?.map((part) => part.text ?? '')

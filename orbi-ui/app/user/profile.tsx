@@ -15,6 +15,7 @@ import AppText from "../../components/common/AppText";
 import Button from "../../components/common/Button";
 import InputField from "../../components/common/InputField";
 import api from "../../config/api";
+import { useKeyboardHeight } from "../../config/useKeyboardHeight";
 import { validateEmail, validateFullName } from "../../config/validation";
 import { useUserStore } from "../../stores/user/useUserStore";
 
@@ -35,6 +36,7 @@ const Profile = () => {
   const [editName, setEditName] = useState<string>(userName);
   const [editEmail, setEditEmail] = useState<string>(userEmail);
   const [profileErrors, setProfileErrors] = useState<{ name?: string; email?: string }>({});
+  const keyboardHeight = useKeyboardHeight();
 
   const handleSaveProfile = () => {
     const nextErrors = {
@@ -342,7 +344,8 @@ const Profile = () => {
           onRequestClose={() => setIsEditModalOpen(false)}
         >
           <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            style={Platform.OS === "android" && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : undefined}
             className="flex-1 justify-end bg-zinc-950/35"
           >
             <View className="rounded-t-3xl border-t border-orbi-border bg-orbi-card px-5 pb-8 pt-3">

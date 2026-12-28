@@ -14,7 +14,10 @@ const toMemoryContext = (file: FileDocument): AssistantMemoryContext => ({
   title: file.title,
   collection: file.collection,
   mimeType: file.mimeType,
+  text: file.extracted?.text,
   summary: file.extracted?.summary,
+  caption: file.extracted?.caption,
+  ocrText: file.extracted?.ocrText,
   transcript: file.extracted?.transcript,
   tags: file.extracted?.tags ?? [],
   createdAt: file.createdAt.toISOString(),
@@ -254,22 +257,32 @@ export const runAssistantForQuery = async (
       contextDocs = collectionDocs;
     }
   } else {
-    const extractedQuery = extractSearchTerms(transcript) || transcript.slice(0, 200);
-    const [searchResult, deviceHits] = await Promise.all([
-      searchFiles(userId, extractedQuery.slice(0, 200)),
-      searchDeviceFiles(userId, extractedQuery.slice(0, 200), 8),
-    ]);
+    const extractedQuery = extractSearchTerms(transcript);
 
-    mode = searchResult.mode;
-    finalDocs = searchResult.files;
-    matchedDeviceDocs = deviceHits;
-    contextDocs = searchResult.files;
-
-    if (contextDocs.length === 0) {
-      contextDocs = await File.find({ userId, deletedAt: null })
+    if (!extractedQuery) {
+      const recentDocs = await File.find({ userId, deletedAt: null })
         .sort({ createdAt: -1 })
-        .limit(12)
+        .limit(15)
         .exec();
+      contextDocs = recentDocs;
+      finalDocs = recentDocs;
+    } else {
+      const [searchResult, deviceHits] = await Promise.all([
+        searchFiles(userId, extractedQuery.slice(0, 200)),
+        searchDeviceFiles(userId, extractedQuery.slice(0, 200), 8),
+      ]);
+
+      mode = searchResult.mode;
+      finalDocs = searchResult.files;
+      matchedDeviceDocs = deviceHits;
+      contextDocs = searchResult.files;
+
+      if (contextDocs.length === 0) {
+        contextDocs = await File.find({ userId, deletedAt: null })
+          .sort({ createdAt: -1 })
+          .limit(12)
+          .exec();
+      }
     }
   }
 

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ComponentRef } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import AppText from "./AppText";
@@ -10,6 +11,8 @@ type SearchBarProps = {
   onSubmit?: () => void;
   onPress?: () => void;
   onVoicePress?: () => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
   isReadOnly?: boolean;
   className?: string;
 };
@@ -21,10 +24,19 @@ const SearchBar = ({
   onSubmit,
   onPress,
   onVoicePress,
+  onFocus,
+  onBlur,
   isReadOnly = false,
   className = "",
 }: SearchBarProps) => {
   const [isFocused, setIsFocused] = useState(false);
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
+
+  useEffect(() => {
+    if (value === "") {
+      inputRef.current?.clear();
+    }
+  }, [value]);
 
   if (isReadOnly && onPress) {
     return (
@@ -74,11 +86,18 @@ const SearchBar = ({
           color={isFocused ? "#2563EB" : "#64748B"}
         />
         <TextInput
+          ref={inputRef}
           value={value}
           onChangeText={onChangeText}
           onSubmitEditing={onSubmit}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
+          onFocus={() => {
+            setIsFocused(true);
+            onFocus?.();
+          }}
+          onBlur={() => {
+            setIsFocused(false);
+            onBlur?.();
+          }}
           placeholder={placeholder}
           placeholderTextColor="#94A3B8"
           returnKeyType="search"

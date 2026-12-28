@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { ComponentRef } from "react";
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -11,6 +13,7 @@ import {
 import Toast from "react-native-toast-message";
 import { Ionicons } from "@expo/vector-icons";
 import AppText from "../common/AppText";
+import { useKeyboardHeight } from "../../config/useKeyboardHeight";
 import { validateCollectionName } from "../../config/validation";
 import { useUserStore } from "../../stores/user/useUserStore";
 
@@ -49,6 +52,11 @@ const CreateCollectionModal = ({ visible, onClose }: CreateCollectionModalProps)
   const [iconName, setIconName] = useState<keyof typeof Ionicons.glyphMap>("folder-outline");
   const [accentColor, setAccentColor] = useState("#2563EB");
   const [nameError, setNameError] = useState<string | undefined>(undefined);
+  const sheetScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const nameInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const keyboardHeight = useKeyboardHeight(() => {
+    setTimeout(() => sheetScrollRef.current?.scrollTo({ y: 90, animated: true }), 80);
+  });
 
   const handleCreate = () => {
     const trimmedName = name.trim();
@@ -83,31 +91,42 @@ const CreateCollectionModal = ({ visible, onClose }: CreateCollectionModalProps)
     });
 
     setName("");
+    nameInputRef.current?.clear();
     setIconName("folder-outline");
     setAccentColor("#2563EB");
     setNameError(undefined);
+    Keyboard.dismiss();
     onClose();
   };
 
   const handleClose = () => {
     setName("");
+    nameInputRef.current?.clear();
     setIconName("folder-outline");
     setAccentColor("#2563EB");
     setNameError(undefined);
+    Keyboard.dismiss();
     onClose();
   };
 
   return (
     <Modal animationType="slide" transparent visible={visible} onRequestClose={handleClose}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={Platform.OS === "android" && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : undefined}
         className="flex-1 justify-end bg-zinc-950/35"
       >
-        <View className="rounded-t-3xl border-t border-orbi-border bg-orbi-card px-5 pb-8 pt-3">
+        <View className="max-h-[90%] rounded-t-3xl border-t border-orbi-border bg-orbi-card px-5 pb-8 pt-3">
           {/* Drag Handle */}
           <View className="mb-4 items-center">
             <View className="h-1 w-10 rounded-full bg-stone-300" />
           </View>
+
+          <ScrollView
+            ref={sheetScrollRef}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
 
           {/* Header */}
           <View className="mb-5 flex-row items-center justify-between">
@@ -147,12 +166,16 @@ const CreateCollectionModal = ({ visible, onClose }: CreateCollectionModalProps)
           <View className="mb-4">
             <AppText className="mb-1.5 text-sm font-bold text-zinc-800">Name</AppText>
             <TextInput
+              ref={nameInputRef}
               placeholder="e.g. Design Systems, Travel Plans"
               placeholderTextColor="#94A3B8"
               value={name}
               onChangeText={(text) => {
                 setName(text);
                 if (nameError) setNameError(undefined);
+              }}
+              onFocus={() => {
+                setTimeout(() => sheetScrollRef.current?.scrollTo({ y: 90, animated: true }), 80);
               }}
               maxLength={30}
               accessibilityLabel="Collection name"
@@ -240,6 +263,7 @@ const CreateCollectionModal = ({ visible, onClose }: CreateCollectionModalProps)
               </AppText>
             </Pressable>
           </View>
+          </ScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>

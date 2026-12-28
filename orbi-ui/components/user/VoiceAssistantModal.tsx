@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ComponentRef } from "react";
 import {
   ActivityIndicator,
   Animated,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -23,11 +25,13 @@ import OrbiMark from "../common/OrbiMark";
 import RecentItemCard from "./RecentItemCard";
 import api from "../../config/api";
 import clientCatchError from "../../config/clientCatchError";
+import { deviceFileToBrainItem, runLocalAssistantQuery } from "../../config/localAssistant";
 import { savedFileToBrainItem } from "../../config/memoryMappers";
+import { useKeyboardHeight } from "../../config/useKeyboardHeight";
 import { useUserStore } from "../../stores/user/useUserStore";
 import { useDeviceFilesStore } from "../../stores/user/useDeviceFilesStore";
 import type { BrainItem } from "../../stores/user/useUserStore";
-import type { AssistantResponse, DeviceFileItem, SavedFile } from "../../types/file";
+import type { AssistantResponse, SavedFile } from "../../types/file";
 
 type VoiceAssistantModalProps = {
   visible: boolean;
@@ -66,23 +70,6 @@ const VOICE_SUGGESTIONS = [
 ];
 
 const toBrainItem = (file: SavedFile): BrainItem => savedFileToBrainItem(file, "assistant");
-
-const deviceToBrainItem = (file: DeviceFileItem): BrainItem => ({
-  id: file.deviceFileId,
-  title: file.name,
-  type:
-    file.category === "image"
-      ? "image"
-      : file.category === "audio"
-        ? "voice"
-        : "file",
-  snippet: `On phone • ${file.folderPath}`,
-  timestamp: new Date(file.modifiedAt).toLocaleDateString(),
-  collection: file.folderPath,
-  tags: ["phone", file.category],
-  localUri: file.uri,
-  mimeType: file.mimeType,
-});
 
 const getSpeechRecognitionCtor = (): WebSpeechRecognitionCtor | null => {
   if (Platform.OS !== "web") return null;
@@ -123,6 +110,14 @@ const VoiceAssistantModal = ({
   const webTranscriptRef = useRef("");
   const usingWebSpeechRef = useRef(false);
   const cancelledRef = useRef(false);
+  const bodyScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const composerInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const handleKeyboardShow = useCallback(() => {
+    setTimeout(() => {
+      bodyScrollRef.current?.scrollToEnd({ animated: true });
+    }, 80);
+  }, []);
+  const keyboardHeight = useKeyboardHeight(handleKeyboardShow);
 
   const stopSpeaking = () => {
     if (Platform.OS !== "web") {
@@ -221,112 +216,14 @@ const VoiceAssistantModal = ({
     };
   }, []);
 
-  const searchLocalFallback = (queryText: string): { reply: string; matches: BrainItem[] } => {
-    const q = queryText.trim().toLowerCase();
-    const knownCollectionNames = Array.from(
-      new Set([
-        ...collections.map((c) => c.name.trim()),
-        ...items.map((it) => it.collection.trim()),
-      ].filter(Boolean))
-    ).sort((a, b) => b.length - a.length);
-
-    const matchedCollection = knownCollectionNames.find((name) => {
-      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, "i").test(queryText);
+  const searchLocalFallback = (queryText: string): { reply: string; matches: BrainItem[] } =>
+    runLocalAssistantQuery({
+      queryText,
+      items,
+      collections,
+      deviceFiles: useDeviceFilesStore.getState().files,
+      isOfflineOrSignedOut: !accessToken,
     });
-
-    const localStopWords = new Set([
-      "what", "did", "i", "save", "saved", "in", "from", "my", "the", "summarize",
-      "show", "find", "list", "all", "collection", "collections", "folder", "folders",
-      "memories", "items", "about", "for", "and", "or",
-    ]);
-
-    if (/\b(collections?|folders?|categories)\b/i.test(q) && !matchedCollection) {
-      const counts = knownCollectionNames.map((name) => {
-        const count = items.filter(
-          (it) => it.collection.trim().toLowerCase() === name.toLowerCase()
-        ).length;
-        return `${name} (${count})`;
-      });
-      return {
-        reply:
-          counts.length > 0
-            ? `Your collections are: ${counts.join(", ")}.`
-            : "You don't have any collections yet.",
-        matches: items.slice(0, 6),
-      };
-    }
-
-    const colWords = new Set(
-      (matchedCollection ?? "").toLowerCase().split(/\s+/).filter(Boolean)
-    );
-    const tokens = q
-      .replace(/[^\w\s-]/g, " ")
-      .split(/\s+/)
-      .filter((t) => t.length > 1 && !localStopWords.has(t) && !colWords.has(t));
-
-    if (matchedCollection) {
-      const inCollection = items.filter(
-        (item) => item.collection.trim().toLowerCase() === matchedCollection.toLowerCase()
-      );
-      const refined =
-        tokens.length > 0
-          ? inCollection.filter((item) => {
-              const haystack = `${item.title} ${item.snippet} ${item.type} ${item.tags.join(" ")}`.toLowerCase();
-              return tokens.some((token) => haystack.includes(token));
-            })
-          : inCollection;
-      const matches = refined.length > 0 ? refined : inCollection;
-
-      if (matches.length === 0) {
-        return {
-          reply: `${matchedCollection} currently has 0 saved memories.`,
-          matches: [],
-        };
-      }
-
-      const previewTitles = matches
-        .slice(0, 4)
-        .map((m) => `"${m.title}"`)
-        .join(", ");
-      return {
-        reply: `In ${matchedCollection}, you have ${matches.length} saved item${matches.length === 1 ? "" : "s"}: ${previewTitles}.`,
-        matches,
-      };
-    }
-
-    const matchesCloud = items.filter((item) => {
-      const haystack = `${item.title} ${item.snippet} ${item.collection} ${item.type} ${item.tags.join(" ")}`.toLowerCase();
-      if (haystack.includes(q)) return true;
-      return tokens.length > 0 && tokens.some((token) => haystack.includes(token));
-    });
-    const deviceMatches = useDeviceFilesStore
-      .getState()
-      .files.filter((file) => {
-        const haystack = `${file.name} ${file.folderPath} ${file.category} ${file.mimeType}`.toLowerCase();
-        if (haystack.includes(q)) return true;
-        return tokens.length > 0 && tokens.some((token) => haystack.includes(token));
-      })
-      .slice(0, 8)
-      .map(deviceToBrainItem);
-    const matches = [...matchesCloud, ...deviceMatches];
-
-    if (matches.length === 0) {
-      return {
-        reply: `I checked your local workspace and phone index for "${queryText}" and found no matches. Sign in to search cloud-indexed memories too.`,
-        matches: [],
-      };
-    }
-
-    const previewTitles = matches
-      .slice(0, 3)
-      .map((m) => `"${m.title}"`)
-      .join(", ");
-    return {
-      reply: `I found ${matches.length} matching item${matches.length === 1 ? "" : "s"}: ${previewTitles}.`,
-      matches,
-    };
-  };
 
   const askTextQuery = async (rawQuery: string) => {
     const trimmed = rawQuery.trim();
@@ -336,8 +233,10 @@ const VoiceAssistantModal = ({
       return;
     }
 
+    Keyboard.dismiss();
     setTranscript(trimmed);
     setTypedPrompt("");
+    composerInputRef.current?.clear();
     setAssistantError(null);
     setPhase("thinking");
 
@@ -367,7 +266,7 @@ const VoiceAssistantModal = ({
       const data = response.data.data;
       const mapped = [
         ...data.files.map(toBrainItem),
-        ...(data.deviceFiles ?? []).map(deviceToBrainItem),
+        ...(data.deviceFiles ?? []).map(deviceFileToBrainItem),
       ];
       setTranscript(data.transcript || trimmed);
       setAnswer(data.answer);
@@ -431,7 +330,7 @@ const VoiceAssistantModal = ({
       const data = response.data.data;
       const mapped = [
         ...data.files.map(toBrainItem),
-        ...(data.deviceFiles ?? []).map(deviceToBrainItem),
+        ...(data.deviceFiles ?? []).map(deviceFileToBrainItem),
       ];
       setTranscript(data.transcript);
       setAnswer(data.answer);
@@ -592,10 +491,11 @@ const VoiceAssistantModal = ({
   return (
     <Modal animationType="slide" transparent visible={visible} onRequestClose={handleClose}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={Platform.OS === "android" && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : undefined}
         className="flex-1 justify-end bg-zinc-950/35"
       >
-        <View className="max-h-[88%] rounded-t-3xl border-t border-orbi-border bg-orbi-bg px-5 pb-7 pt-3">
+        <View className="max-h-[88%] rounded-t-3xl border-t border-orbi-border bg-orbi-bg px-5 pb-6 pt-3">
           {/* Drag Handle */}
           <View className="mb-3 items-center">
             <View className="h-1 w-10 rounded-full bg-stone-300" />
@@ -657,6 +557,7 @@ const VoiceAssistantModal = ({
           </View>
 
           <ScrollView
+            ref={bodyScrollRef}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             className="mb-4"
@@ -821,8 +722,10 @@ const VoiceAssistantModal = ({
           {/* Fallback Text Composer */}
           <View className="flex-row items-center gap-2 rounded-full border border-orbi-border bg-orbi-card pl-4 pr-2 py-2">
             <TextInput
+              ref={composerInputRef}
               value={typedPrompt}
               onChangeText={setTypedPrompt}
+              onFocus={handleKeyboardShow}
               onSubmitEditing={() => {
                 if (typedPrompt.trim()) {
                   void askTextQuery(typedPrompt);

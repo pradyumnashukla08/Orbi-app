@@ -80,6 +80,7 @@ export type UserState = {
   logout: () => void;
   setAuthTokens: (accessToken: string, refreshToken: string) => void;
   setSearchQuery: (query: string) => void;
+  addRecentSearch: (query: string) => void;
   setActiveFilter: (filter: "all" | CaptureType) => void;
   addItem: (item: Omit<BrainItem, "id" | "timestamp">) => string;
   enqueueUpload: (upload: PendingUpload) => void;
@@ -269,6 +270,18 @@ export const useUserStore = create<UserState>()(
         set({ accessToken, refreshToken, isAuthenticated: true }),
 
       setSearchQuery: (query) => set({ searchQuery: query }),
+      addRecentSearch: (query) =>
+        set((state) => {
+          const trimmed = query.trim();
+          if (!trimmed) return state;
+          const next = [
+            trimmed,
+            ...state.recentSearches.filter(
+              (entry) => entry.toLowerCase() !== trimmed.toLowerCase()
+            ),
+          ].slice(0, 8);
+          return { recentSearches: next };
+        }),
       setActiveFilter: (filter) => set({ activeFilter: filter }),
       setUserProfile: (name, email) => set({ userName: name, userEmail: email }),
 

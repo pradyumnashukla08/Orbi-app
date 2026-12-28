@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ComponentRef } from "react";
 import {
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -21,6 +23,7 @@ import InputField from "../../components/common/InputField";
 import AudioMemoryPlayer from "../../components/user/AudioMemoryPlayer";
 import { isPreviewableImage } from "../../components/user/FilePreviewModal";
 import clientCatchError from "../../config/clientCatchError";
+import { useKeyboardHeight } from "../../config/useKeyboardHeight";
 import {
   buildNoteTitle,
   normalizeUrl,
@@ -101,6 +104,25 @@ const Capture = () => {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [previewError, setPreviewError] = useState<boolean>(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const noteInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const cardOffsetRef = useRef<number>(0);
+
+  const scrollToInputCard = useCallback(() => {
+    setTimeout(() => {
+      scrollViewRef.current?.scrollTo({
+        y: Math.max(0, cardOffsetRef.current - 24),
+        animated: true,
+      });
+    }, 80);
+  }, []);
+
+  const keyboardHeight = useKeyboardHeight(() => {
+    if (selectedType === "link" || selectedType === "note") {
+      scrollToInputCard();
+    }
+  });
 
   useEffect(() => {
     if (
@@ -345,6 +367,7 @@ const Capture = () => {
           text2: `Saved to ${selectedCollection}.`,
         });
 
+        Keyboard.dismiss();
         setLinkUrl("");
         setUploadError(null);
         router.push("/user");
@@ -377,7 +400,9 @@ const Capture = () => {
           text2: `Saved to ${selectedCollection}.`,
         });
 
+        Keyboard.dismiss();
         setNoteText("");
+        noteInputRef.current?.clear();
         setUploadError(null);
         router.push("/user");
         return;
@@ -445,11 +470,14 @@ const Capture = () => {
   return (
     <SafeAreaView className="flex-1 bg-orbi-bg">
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
         className="flex-1"
       >
         <ScrollView
-          contentContainerStyle={{ paddingBottom: 90 }}
+          ref={scrollViewRef}
+          contentContainerStyle={{
+            paddingBottom: 90 + (Platform.OS === "android" ? keyboardHeight : 0),
+          }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           className="flex-1 px-5"
@@ -513,7 +541,12 @@ const Capture = () => {
         </View>
 
         {/* Upload & Collection Card */}
-        <View className="mb-5 gap-4 rounded-3xl border border-orbi-border bg-orbi-card p-4">
+        <View
+          onLayout={(e) => {
+            cardOffsetRef.current = e.nativeEvent.layout.y;
+          }}
+          className="mb-5 gap-4 rounded-3xl border border-orbi-border bg-orbi-card p-4"
+        >
           {selectedType === "link" ? (
             <View>
               <InputField
@@ -524,6 +557,7 @@ const Capture = () => {
                   setLinkUrl(text);
                   if (uploadError) setUploadError(null);
                 }}
+                onFocus={scrollToInputCard}
                 keyboardType="url"
                 autoCapitalize="none"
                 leftIcon={<Ionicons name="link-outline" size={18} color="#0284C7" />}
@@ -537,11 +571,13 @@ const Capture = () => {
             <View>
               <AppText className="mb-2 text-sm font-bold text-slate-700">Note</AppText>
               <TextInput
+                ref={noteInputRef}
                 value={noteText}
                 onChangeText={(text) => {
                   setNoteText(text);
                   if (uploadError) setUploadError(null);
                 }}
+                onFocus={scrollToInputCard}
                 placeholder="Write a note, idea, or reminder..."
                 placeholderTextColor="#94A3B8"
                 multiline

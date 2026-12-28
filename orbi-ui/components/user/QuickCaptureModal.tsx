@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ComponentRef } from "react";
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -14,6 +16,7 @@ import AppText from "../common/AppText";
 import Button from "../common/Button";
 import InputField from "../common/InputField";
 import clientCatchError from "../../config/clientCatchError";
+import { useKeyboardHeight } from "../../config/useKeyboardHeight";
 import {
   buildNoteTitle,
   normalizeUrl,
@@ -39,6 +42,11 @@ const QuickCaptureModal = ({ visible, mode, onClose }: QuickCaptureModalProps) =
   const [selectedCollection, setSelectedCollection] = useState<string>(defaultCollection);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const sheetScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const noteInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const keyboardHeight = useKeyboardHeight(() => {
+    setTimeout(() => sheetScrollRef.current?.scrollToEnd({ animated: true }), 80);
+  });
 
   useEffect(() => {
     if (visible) {
@@ -88,7 +96,9 @@ const QuickCaptureModal = ({ visible, mode, onClose }: QuickCaptureModalProps) =
             : `Added to ${selectedCollection}.`,
         });
         setValue("");
+        noteInputRef.current?.clear();
         setError(null);
+        Keyboard.dismiss();
         onClose();
       } catch (err: unknown) {
         clientCatchError(err);
@@ -127,7 +137,9 @@ const QuickCaptureModal = ({ visible, mode, onClose }: QuickCaptureModalProps) =
           : `Added to ${selectedCollection}.`,
       });
       setValue("");
+      noteInputRef.current?.clear();
       setError(null);
+      Keyboard.dismiss();
       onClose();
     } catch (err: unknown) {
       clientCatchError(err);
@@ -141,14 +153,21 @@ const QuickCaptureModal = ({ visible, mode, onClose }: QuickCaptureModalProps) =
   return (
     <Modal animationType="slide" transparent visible={visible} onRequestClose={handleClose}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={Platform.OS === "android" && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : undefined}
         className="flex-1 justify-end bg-zinc-950/35"
       >
-        <View className="rounded-t-3xl border-t border-orbi-border bg-orbi-card px-5 pb-8 pt-3">
+        <View className="max-h-[90%] rounded-t-3xl border-t border-orbi-border bg-orbi-card px-5 pb-8 pt-3">
           {/* Drag Handle */}
           <View className="mb-4 items-center">
             <View className="h-1 w-10 rounded-full bg-stone-300" />
           </View>
+
+          <ScrollView
+            ref={sheetScrollRef}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
 
           {/* Header */}
           <View className="mb-4 flex-row items-center justify-between">
@@ -204,10 +223,14 @@ const QuickCaptureModal = ({ visible, mode, onClose }: QuickCaptureModalProps) =
               <View>
                 <AppText className="mb-2 text-sm font-bold text-zinc-800">Note</AppText>
                 <TextInput
+                  ref={noteInputRef}
                   value={value}
                   onChangeText={(text) => {
                     setValue(text);
                     if (error) setError(null);
+                  }}
+                  onFocus={() => {
+                    setTimeout(() => sheetScrollRef.current?.scrollToEnd({ animated: true }), 80);
                   }}
                   placeholder="Write your thought or reminder..."
                   placeholderTextColor="#94A3B8"
@@ -280,6 +303,7 @@ const QuickCaptureModal = ({ visible, mode, onClose }: QuickCaptureModalProps) =
               className="flex-1"
             />
           </View>
+          </ScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>

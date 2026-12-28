@@ -1,5 +1,5 @@
-import { useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ComponentRef, ReactNode } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import type { KeyboardTypeOptions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -40,6 +40,13 @@ const InputField = ({
 }: InputFieldProps) => {
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [isFocused, setIsFocused] = useState<boolean>(false);
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
+
+  useEffect(() => {
+    if (value === "") {
+      inputRef.current?.clear();
+    }
+  }, [value]);
 
   return (
     <View className={`w-full ${className}`}>
@@ -60,6 +67,7 @@ const InputField = ({
         {leftIcon ? <View className="mr-2.5">{leftIcon}</View> : null}
 
         <TextInput
+          ref={inputRef}
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
