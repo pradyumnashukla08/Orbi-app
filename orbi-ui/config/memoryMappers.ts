@@ -34,13 +34,16 @@ export const savedFileToBrainItem = (
   existing?: BrainItem
 ): BrainItem => {
   const inferredType = inferCaptureTypeFromFile(file);
-  const resolvedType = existing?.type ?? inferredType;
+  const resolvedType = file.clientId?.startsWith("link-") ? "link" : existing?.type ?? inferredType;
+  const originalText = existing?.originalText ?? file.originalText;
 
   return {
     id: existing?.id ?? `remote-${file.id}`,
     title: file.title,
     type: resolvedType,
+    originalText,
     snippet:
+      originalText ||
       file.summary ||
       existing?.snippet ||
       `${file.collection} • ${file.mimeType}`,

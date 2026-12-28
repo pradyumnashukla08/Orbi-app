@@ -10,6 +10,7 @@ export type SavedFile = {
   size: number;
   processingStatus: FileProcessingStatus;
   summary: string | null;
+  originalText?: string;
   tags: string[];
   createdAt: string;
 };
@@ -41,7 +42,7 @@ export type DeviceFileCategory =
   | "archive"
   | "other";
 
-export type DeviceFileSource = "media" | "folder";
+export type DeviceFileSource = "media" | "folder" | "shared";
 
 export type DeviceFileItem = {
   id?: string;

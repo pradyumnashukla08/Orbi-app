@@ -61,7 +61,8 @@ const Collections = () => {
     (collectionName: string): UnifiedCollectionEntry[] => {
       const target = collectionName.toLowerCase();
       const uploadsInCol = remoteUploads.filter(
-        (upload) => upload.collection.toLowerCase() === target,
+        (upload) => upload.collection.toLowerCase() === target &&
+          !items.some(item => item.remoteId === upload.id && (item.type === "link" || item.type === "note")),
       );
 
       const matchedLocalIds = new Set<string>();
@@ -69,7 +70,7 @@ const Collections = () => {
         const match = items.find(
           (it) =>
             it.remoteId === upload.id ||
-            (it.collection.toLowerCase() === target &&
+            (it.type !== "link" && it.type !== "note" && it.collection.toLowerCase() === target &&
               it.title.trim().toLowerCase() === upload.title.trim().toLowerCase()),
         );
         if (match) matchedLocalIds.add(match.id);
@@ -306,7 +307,7 @@ const Collections = () => {
                       key={`local-${entry.item.id}`}
                       item={entry.item}
                       onPress={(item) => {
-                        const preview = brainItemToPreviewFile(item);
+                        const preview = item.type === "link" || item.type === "note" ? null : brainItemToPreviewFile(item);
                         if (preview) {
                           setSelectedUpload(preview);
                           return;

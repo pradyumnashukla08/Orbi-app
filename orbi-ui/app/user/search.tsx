@@ -2,10 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ComponentRef } from "react";
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useFocusEffect } from "expo-router";
+import { router, useLocalSearchParams, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import AppText from "../../components/common/AppText";
-import OrbiMark from "../../components/common/OrbiMark";
 import SearchBar from "../../components/common/SearchBar";
 import RecentItemCard from "../../components/user/RecentItemCard";
 import FilePreviewModal, {
@@ -45,7 +44,7 @@ const AISearch = () => {
     clearRecentSearches,
     accessToken,
   } = useUserStore();
-  const deviceFiles = useDeviceFilesStore((state) => state.files);
+  const deviceFiles = useDeviceFilesStore((state) => state.sharedFiles ?? state.files);
 
   const [submittedQuery, setSubmittedQuery] = useState<string>("");
   const [aiAnswer, setAiAnswer] = useState<string | null>(null);
@@ -62,7 +61,7 @@ const AISearch = () => {
   const keyboardHeight = useKeyboardHeight();
 
   const openMemory = (item: BrainItem) => {
-    const preview = brainItemToPreviewFile(item);
+    const preview = item.type === "link" || item.type === "note" ? null : brainItemToPreviewFile(item);
     if (preview) {
       setPreviewFile(preview);
       return;
@@ -71,6 +70,8 @@ const AISearch = () => {
     setDetailModalVisible(true);
   };
 
+  const { history } = useLocalSearchParams<{ history?: string }>();
+  const requestId = useRef(0);
   const activeTerm = submittedQuery.trim();
   const filteredRemoteResults = remoteResults.filter(
     (item) => activeFilter === "all" || item.type === activeFilter
@@ -80,7 +81,7 @@ const AISearch = () => {
         queryText: activeTerm,
         items: items.filter((item) => !item.remoteId),
         collections,
-        deviceFiles: [],
+        deviceFiles,
       }).matches.filter((item) => activeFilter === "all" || item.type === activeFilter)
     : [];
 
@@ -99,6 +100,7 @@ const AISearch = () => {
         return;
       }
 
+      const current = ++requestId.current;
       Keyboard.dismiss();
       setSearchError(null);
       setSubmittedQuery(term);
@@ -132,15 +134,17 @@ const AISearch = () => {
           }
         );
 
+        if (requestId.current !== current) return;
         const data = response.data.data;
         const mapped = [
-          ...data.files.map((file) => savedFileToBrainItem(file, "assistant")),
+          ...data.files.map((file) => savedFileToBrainItem(file, "assistant", items.find(item => item.remoteId === file.id))),
           ...(data.deviceFiles ?? []).map(deviceFileToBrainItem),
         ];
 
         setRemoteResults(mapped);
         setAiAnswer(data.answer);
       } catch (error: unknown) {
+        if (requestId.current !== current) return;
         clientCatchError(error);
         const local = runLocalAssistantQuery({
           queryText: term,
@@ -151,7 +155,7 @@ const AISearch = () => {
         setRemoteResults(local.matches);
         setAiAnswer(local.reply);
       } finally {
-        setIsSearching(false);
+        if (requestId.current === current) setIsSearching(false);
       }
     },
     [accessToken, addRecentSearch, collections, deviceFiles, items, setSearchQuery]
@@ -184,13 +188,19 @@ const AISearch = () => {
     void runSearch(term);
   };
 
-  const handleClearResults = () => {
+  const handleClearResults = useCallback(() => {
+    requestId.current++;
+    setIsSearching(false);
     setSubmittedQuery("");
     setSearchQuery("");
     setAiAnswer(null);
     setRemoteResults([]);
     setSearchError(null);
-  };
+  }, [setSearchQuery]);
+
+  useEffect(() => {
+    if (history) handleClearResults();
+  }, [history, handleClearResults]);
 
   return (
     <SafeAreaView className="flex-1 bg-orbi-bg">
@@ -209,7 +219,9 @@ const AISearch = () => {
         >
           {/* Header */}
           <View className="flex-row items-center gap-3 pb-3 pt-3">
-            <OrbiMark size="sm" />
+            <Pressable accessibilityRole="button" accessibilityLabel="Back to home" onPress={() => router.navigate("/user")} className="p-2">
+              <Ionicons name="arrow-back" size={22} color="#334155" />
+            </Pressable>
             <View className="flex-1">
               <AppText className="text-2xl font-bold text-zinc-900">Ask Orbi</AppText>
               <AppText className="mt-0.5 text-sm text-slate-500">
@@ -378,13 +390,14 @@ const AISearch = () => {
             </View>
 
             <View className="gap-2">
+              {!recentSearches.length && <AppText className="text-slate-500">No recent searches on this device.</AppText>}
               {recentSearches.map((search) => (
+                <View key={search} className="flex-row items-center">
                 <Pressable
-                  key={search}
                   accessibilityLabel={`Search for ${search}`}
                   accessibilityRole="button"
                   onPress={() => handleSelectRecentSearch(search)}
-                  className="flex-row items-center justify-between rounded-2xl border border-orbi-border bg-orbi-card px-4 py-3.5 active:bg-orbi-cardHover"
+                  className="flex-1 flex-row items-center justify-between rounded-2xl border border-orbi-border bg-orbi-card px-4 py-3.5 active:bg-orbi-cardHover"
                 >
                   <View className="flex-1 flex-row items-center gap-2.5 pr-2">
                     <Ionicons name="time-outline" size={18} color="#64748B" />
@@ -394,6 +407,11 @@ const AISearch = () => {
                   </View>
                   <Ionicons name="arrow-up-outline" size={16} color="#64748B" />
                 </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel={"Remove " + search} className="p-3"
+                  onPress={() => useUserStore.getState().removeRecentSearch(search)}>
+                  <Ionicons name="close" size={18} color="#64748B" />
+                </Pressable>
+                </View>
               ))}
             </View>
           </View>
@@ -444,6 +462,9 @@ const AISearch = () => {
         onClose={() => setVoiceModalVisible(false)}
         onSelectItem={openMemory}
         onApplyToSearch={(query, answer, results) => {
+          requestId.current++;
+          setIsSearching(false);
+          addRecentSearch(query);
           setSubmittedQuery(query);
           setSearchQuery("");
           setAiAnswer(answer);

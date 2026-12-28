@@ -12,6 +12,9 @@ export type MediaAccessStatus = "unknown" | "granted" | "limited" | "denied";
 
 type DeviceFilesState = {
   files: DeviceFileItem[];
+  // All-files results stay in memory, separate from the persistent and syncable index.
+  sharedFiles: DeviceFileItem[] | null;
+  sharedError: boolean;
   indexLoaded: boolean;
   prefsHydrated: boolean;
   mediaPermissionStatus: MediaAccessStatus;
@@ -53,6 +56,8 @@ const mergeDeviceFiles = (
 export const useDeviceFilesStore = create<DeviceFilesState>()(
   persist(
     (set, get) => ({
+      sharedFiles: null,
+      sharedError: false,
       files: [],
       indexLoaded: false,
       prefsHydrated: false,
@@ -124,7 +129,7 @@ export const useDeviceFilesStore = create<DeviceFilesState>()(
         })),
 
       clearAllDeviceFiles: async () => {
-        set({ files: [], lastScannedAt: null, lastSyncedAt: null });
+        set({ files: [], sharedFiles: null, sharedError: false, lastScannedAt: null, lastSyncedAt: null });
         await clearDeviceIndexOnDisk();
       },
     }),

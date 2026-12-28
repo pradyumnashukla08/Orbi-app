@@ -41,6 +41,26 @@ export const syncRemoteMemories = async (): Promise<SavedFile[] | null> => {
       headers: { Authorization: `Bearer ${state.accessToken}` },
     });
     const files = response.data.data.files;
+    // Restore the original text on a fresh device. AI summaries can truncate a URL.
+    const local = new Set(state.items.filter(item => item.originalText).map(item => item.remoteId));
+    const missing = files.filter(file => file.mimeType === "text/plain" &&
+      file.clientId?.match(/^(link|txt)-/) && !local.has(file.id) && file.size <= 128 * 1024);
+    for (let offset = 0; offset < missing.length; offset += 4) {
+      if (useUserStore.getState().accountEmail !== state.accountEmail) return null;
+      await Promise.all(missing.slice(offset, offset + 4).map(async file => {
+        try {
+          const ticket = new URL(file.url).searchParams.get("ticket");
+          if (!ticket) return;
+          const result = await api.get<string>("/files/" + encodeURIComponent(file.id) + "/content", {
+            params: { ticket }, responseType: "text", transformResponse: [value => value],
+          });
+          if (typeof result.data === "string") file.originalText = result.data;
+        } catch {
+          // Keep the list usable and retry missing text on the next refresh.
+        }
+      }));
+    }
+    if (!useUserStore.getState().accessToken || useUserStore.getState().accountEmail !== state.accountEmail) return null;
     useUserStore.getState().syncFromRemoteFiles(files);
     return files;
   } catch {
@@ -68,6 +88,7 @@ export const saveTextMemoryWithSync = async (
   const itemId = store.addItem({
     title: safeTitle,
     type: input.type,
+    originalText: input.text.trim(),
     snippet: input.text.trim() || `Saved in ${safeCollection}`,
     collection: safeCollection,
     tags: input.tags ?? [input.type],
@@ -80,7 +101,7 @@ export const saveTextMemoryWithSync = async (
   }
 
   try {
-    const clientId = `txt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+    const clientId = (input.type === "link" ? "link-" : "txt-") + `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
     const bodyText = input.text.trim() || safeTitle;
     const dataUrl = `data:text/plain;base64,${encodeUtf8ToBase64(bodyText)}`;
 

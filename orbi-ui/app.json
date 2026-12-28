@@ -6,7 +6,7 @@
     "scheme": "orbi-ui",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/orbi.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true
@@ -15,20 +15,20 @@
       "package": "com.orbiinformation.orbi",
       "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#2546D6",
+        "foregroundImage": "./assets/orbi-foreground.png",
+        "monochromeImage": "./assets/orbi-mono.png"
       },
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/orbi-small.png"
     },
     "plugins": [
       "./plugins/withLanApi.js",
       "./plugins/withReleaseProguard.js",
       "expo-router",
+      "expo-sharing",
       [
         "expo-image-picker",
         {

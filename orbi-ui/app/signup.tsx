@@ -369,6 +369,10 @@ const SignUp = () => {
                     <AppText className="font-bold text-zinc-900">Privacy Policy</AppText>
                   </AppText>
                 </Pressable>
+                <View className="mt-2 flex-row flex-wrap gap-4">
+                  <AppText accessibilityRole="link" onPress={() => router.push("/guide?page=terms")} className="py-2 font-semibold text-blue-700">Read terms</AppText>
+                  <AppText accessibilityRole="link" onPress={() => router.push("/guide?page=privacy")} className="py-2 font-semibold text-blue-700">Read privacy policy</AppText>
+                </View>
                 {errors.terms ? (
                   <AppText className="mt-1.5 text-sm text-rose-600">{errors.terms}</AppText>
                 ) : null}

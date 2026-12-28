@@ -1,3 +1,4 @@
+import { normalizeLink } from "./memoryLink";
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const OTP_REGEX = /^\d{6}$/;
 
@@ -66,11 +67,8 @@ export const normalizeUrl = (raw: string): NormalizedUrlResult => {
   if (/\s/.test(trimmed)) {
     return { error: "URL links cannot contain spaces." };
   }
-  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
-    return { error: "Only http:// and https:// links are supported." };
-  }
-
-  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const candidate = normalizeLink(trimmed);
+  if (!candidate) return { error: "Enter a valid HTTP or HTTPS URL without credentials." };
 
   try {
     const parsed = new URL(candidate);

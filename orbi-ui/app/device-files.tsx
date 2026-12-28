@@ -1,6 +1,9 @@
+import FileActions from "../components/user/FileActions";
+import { storage } from "../sync/sharedStorage";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Image,
   Linking,
   Platform,
@@ -9,9 +12,9 @@ import {
   ScrollView,
   View,
 } from "react-native";
-import { File } from "expo-file-system";
+import { File, Paths } from "expo-file-system";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, usePathname } from "expo-router";
 import Toast from "react-native-toast-message";
 import { Ionicons } from "@expo/vector-icons";
 import AppText from "../components/common/AppText";
@@ -105,8 +108,13 @@ const toCaptureType = (category: DeviceFileCategory): CaptureType => {
 };
 
 const DeviceFilesScreen = () => {
+  const isTab = usePathname() === "/user/files";
+  const [limit, setLimit] = useState(40);
+  const [disk, setDisk] = useState<{ total: number; free: number } | null>(null);
   const {
-    files,
+    files: limitedFiles,
+    sharedFiles,
+    sharedError,
     grantedFolders,
     mediaPermissionStatus,
     isScanning,
@@ -115,8 +123,37 @@ const DeviceFilesScreen = () => {
     removeDeviceFile,
   } = useDeviceFilesStore();
 
+  const [fullAccess, setFullAccess] = useState(() => Boolean(storage?.hasAccess()));
+  const [opening, setOpening] = useState(false);
+  const files = fullAccess && sharedFiles ? sharedFiles : limitedFiles;
+  useEffect(() => {
+    if (!storage) return;
+    const refreshAccess = () => {
+      const allowed = Boolean(storage?.hasAccess());
+      setFullAccess(allowed);
+      if (!allowed) setSelectedPreview(null);
+      if (allowed !== Boolean(useDeviceFilesStore.getState().sharedFiles)) void scanAllDeviceSources();
+    };
+    refreshAccess();
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "active") refreshAccess();
+    });
+    return () => subscription.remove();
+  }, []);
+
+  const openStorageSettings = async () => {
+    if (!storage) return;
+    setOpening(true);
+    try {
+      await storage.openSettings();
+    } catch {
+      Toast.show({ type: "error", text1: "Open Android Settings", text2: "Choose Special app access → All files access → Orbi." });
+    } finally { setOpening(false); }
+  };
+
   const [activeCategory, setActiveCategory] = useState<"all" | DeviceFileCategory>("all");
   const [query, setQuery] = useState("");
+  const [actions, setActions] = useState<DeviceFileItem | null>(null);
   const [selectedPreview, setSelectedPreview] = useState<SavedFile | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
@@ -143,8 +180,18 @@ const DeviceFilesScreen = () => {
     return { byCat, totalBytes };
   }, [files]);
 
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    try {
+      const total = Paths.totalDiskSpace;
+      if (total > 0) setDisk({ total, free: Paths.availableDiskSpace });
+    } catch { setDisk(null); }
+  }, [files]);
+  useEffect(() => setLimit(40), [activeCategory, query]);
+
   const filteredFiles = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
+    if (!trimmed && activeCategory === "all") return files;
     return files
       .filter((item) => {
         if (activeCategory !== "all" && item.category !== activeCategory) return false;
@@ -154,8 +201,7 @@ const DeviceFilesScreen = () => {
           item.folderPath.toLowerCase().includes(trimmed) ||
           item.mimeType.toLowerCase().includes(trimmed)
         );
-      })
-      .slice(0, 200);
+      });
   }, [files, activeCategory, query]);
 
   const handleGrantMedia = async () => {
@@ -194,12 +240,22 @@ const DeviceFilesScreen = () => {
     }
   };
 
+  const openExternal = async (item: DeviceFileItem) => {
+    try {
+      if (item.source === "shared" && storage) await storage.sendFile(item.uri, item.mimeType, false);
+      else await Linking.openURL(item.uri);
+    } catch {
+      Toast.show({ type: "info", text1: "No compatible viewer available", text2: "Check file access or try another app." });
+    }
+  };
+
   const handleOpenFile = async (item: DeviceFileItem) => {
     if (isPreviewableImage(item.mimeType)) {
       setSelectedPreview(toPreviewSavedFile(item));
       return;
     }
 
+    if (item.source === "shared") return openExternal(item);
     if (Platform.OS !== "web") {
       try {
         const fileRef = new File(item.uri);
@@ -276,14 +332,14 @@ const DeviceFilesScreen = () => {
         {/* Header */}
         <View className="flex-row items-center justify-between pb-4 pt-2">
           <View className="flex-1 flex-row items-center gap-3 pr-2">
-            <Pressable
+            {!isTab && <Pressable
               accessibilityLabel="Go back"
               accessibilityRole="button"
               onPress={() => router.back()}
               className="h-10 w-10 items-center justify-center rounded-full border border-orbi-border bg-orbi-card active:bg-orbi-cardHover"
             >
               <Ionicons name="chevron-back" size={18} color="#334155" />
-            </Pressable>
+            </Pressable>}
 
             <View className="flex-1">
               <AppText className="text-2xl font-bold text-zinc-900">Device Files</AppText>
@@ -296,7 +352,7 @@ const DeviceFilesScreen = () => {
           </View>
 
           <View className="flex-row items-center gap-2">
-            <Pressable
+            {!fullAccess && <Pressable
               accessibilityLabel="Grant folder access"
               accessibilityRole="button"
               onPress={() => void handleAddFolder()}
@@ -304,7 +360,7 @@ const DeviceFilesScreen = () => {
             >
               <Ionicons name="folder-open-outline" size={16} color="#2563EB" />
               <AppText className="text-xs font-bold text-orbi-primary">Folder</AppText>
-            </Pressable>
+            </Pressable>}
 
             <Pressable
               accessibilityLabel="Rescan device files"
@@ -324,16 +380,43 @@ const DeviceFilesScreen = () => {
           </View>
         </View>
 
+        {disk && (
+          <View className="mb-4 rounded-3xl bg-blue-50 p-4">
+            <AppText className="font-bold text-zinc-900">Device storage</AppText>
+            <View className="my-3 h-2 overflow-hidden rounded-full bg-blue-100">
+              <View className="h-full rounded-full bg-blue-600" style={{ width: `${100 * (1 - disk.free / disk.total)}%` }} />
+            </View>
+            <AppText className="text-sm text-slate-600">{formatFileSize(disk.free)} free of {formatFileSize(disk.total)}</AppText>
+          </View>
+        )}
+        {storage && (
+          <View className="mb-4 rounded-3xl border border-blue-200 bg-blue-50 p-4">
+            <AppText className="text-base font-bold text-zinc-900">
+              {fullAccess ? "All files access enabled" : "Browse shared storage"}
+            </AppText>
+            <AppText className="mb-3 mt-1 text-sm leading-5 text-slate-600">
+              {fullAccess
+                ? "Shared files are indexed locally. Private app folders are excluded."
+                : "Android will let Orbi read and manage shared files, including Downloads and Documents. Enable All files access in Settings, then return here to scan."}
+            </AppText>
+            <Button title={fullAccess ? "Manage access" : "Allow all files access"}
+              accessibilityLabel="Manage all files access" variant={fullAccess ? "secondary" : "primary"}
+              size="sm" isLoading={opening} onPress={openStorageSettings} />
+            {sharedError && fullAccess && <AppText className="mt-2 text-sm text-rose-700">Scan failed. Check permissions and tap refresh.</AppText>}
+          </View>
+        )}
         {/* Access Setup Banner */}
-        {(!hasMediaAccess && Platform.OS !== "web") || grantedFolders.length === 0 ? (
+        {!fullAccess && ((!hasMediaAccess && Platform.OS !== "web") || grantedFolders.length === 0) ? (
           <View className="mb-5 rounded-3xl border border-blue-200 bg-blue-50/70 p-4">
             <AppText className="text-base font-bold text-zinc-900">
-              Access your phone files safely
+              {storage ? "Choose limited access instead" : "Browse media and selected folders"}
             </AppText>
             <AppText className="mt-1 text-sm leading-5 text-slate-600">
               {Platform.OS === "web"
                 ? "Select local files from your computer to preview, search, or back up to Orbi."
-                : "Grant Media access for all photos, videos, and audio, plus select folders like Downloads or Documents."}
+                : Platform.OS === "android" && !storage && Number(Platform.Version) >= 30
+                  ? "This build supports media and selected folders. Install the updated Orbi APK for all files access."
+                  : "Allow media or choose specific folders to browse."}
             </AppText>
             <View className="mt-3 flex-row flex-wrap gap-2">
               {Platform.OS !== "web" && !hasMediaAccess ? (
@@ -363,7 +446,7 @@ const DeviceFilesScreen = () => {
         ) : null}
 
         {/* Granted Folders Chips */}
-        {grantedFolders.length > 0 ? (
+        {!fullAccess && grantedFolders.length > 0 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-4 flex-row">
             {grantedFolders.map((folder) => (
               <View
@@ -411,7 +494,7 @@ const DeviceFilesScreen = () => {
                     accessibilityLabel={`Filter ${cat.label}`}
                     accessibilityRole="button"
                     onPress={() => setActiveCategory(cat.key)}
-                    className="w-[48%] flex-row items-center gap-3 rounded-2xl border border-orbi-border bg-orbi-card p-3.5 active:bg-orbi-cardHover"
+                    className="w-[48%] flex-row items-center gap-2 rounded-2xl border border-orbi-border bg-orbi-card p-2.5 active:bg-orbi-cardHover"
                   >
                     <View
                       className={`h-10 w-10 items-center justify-center rounded-xl border ${cat.bgClass}`}
@@ -419,7 +502,7 @@ const DeviceFilesScreen = () => {
                       <Ionicons name={cat.icon} size={19} color={cat.color} />
                     </View>
                     <View className="flex-1">
-                      <AppText className="text-base font-bold text-zinc-900">
+                      <AppText numberOfLines={1} adjustsFontSizeToFit className="text-sm font-bold text-zinc-900">
                         {cat.label}
                       </AppText>
                       <AppText className="text-xs text-slate-500">
@@ -478,7 +561,7 @@ const DeviceFilesScreen = () => {
         {/* Indexed File List */}
         <AppText className="mb-2.5 text-sm font-bold text-slate-600">
           {filteredFiles.length > 0
-            ? `Files (${filteredFiles.length}${files.length > 200 ? "+" : ""})`
+            ? "Recent files (" + filteredFiles.length + ")"
             : "Files"}
         </AppText>
 
@@ -486,15 +569,15 @@ const DeviceFilesScreen = () => {
           <View className="items-center rounded-3xl border border-orbi-border bg-orbi-card p-8">
             <Ionicons name="folder-open-outline" size={28} color="#94A3B8" />
             <AppText className="mt-2.5 text-base font-bold text-zinc-900">
-              No device files indexed yet
+              {isScanning ? "Scanning storage…" : files.length ? "No matching files" : "No device files indexed yet"}
             </AppText>
             <AppText className="mt-1 text-center text-sm text-slate-500">
-              Allow Media Library or grant a folder above to browse files here.
+              {isScanning ? "Large libraries can take a moment." : files.length ? "Try a different keyword or category." : fullAccess ? "Pull down to scan again." : "Allow media or folder access to see files here."}
             </AppText>
           </View>
         ) : (
           <View className="gap-2.5">
-            {filteredFiles.map((item) => {
+            {filteredFiles.slice(0, limit).map((item) => {
               const meta =
                 CATEGORIES.find((c) => c.key === item.category) ?? CATEGORIES[5];
               const showThumb =
@@ -507,6 +590,7 @@ const DeviceFilesScreen = () => {
                   key={item.deviceFileId}
                   accessibilityLabel={`Open ${item.name}`}
                   accessibilityRole="button"
+                  onLongPress={() => setActions(item)}
                   onPress={() => void handleOpenFile(item)}
                   className="flex-row items-center justify-between rounded-2xl border border-orbi-border bg-orbi-card p-3.5 active:bg-orbi-cardHover"
                 >
@@ -560,27 +644,23 @@ const DeviceFilesScreen = () => {
                       )}
                     </Pressable>
 
-                    {Platform.OS !== "web" ? (
-                      <Pressable
-                        accessibilityLabel={`Open ${item.name} externally`}
-                        accessibilityRole="button"
-                        onPress={(event) => {
-                          event.stopPropagation();
-                          void Linking.openURL(item.uri);
-                        }}
-                        className="h-9 w-9 items-center justify-center rounded-full border border-orbi-border bg-orbi-bg active:bg-orbi-cardHover"
-                      >
-                        <Ionicons name="open-outline" size={16} color="#475569" />
-                      </Pressable>
-                    ) : null}
+                    <Pressable accessibilityLabel={"Actions for " + item.name} accessibilityRole="button"
+                      onPress={event => { event.stopPropagation(); setActions(item); }}
+                      className="h-10 w-10 items-center justify-center rounded-full active:bg-orbi-cardHover">
+                      <Ionicons name="ellipsis-vertical" size={19} color="#475569" />
+                    </Pressable>
                   </View>
                 </Pressable>
               );
             })}
           </View>
         )}
+        {filteredFiles.length > limit && (
+          <Button title="Show more files" onPress={() => setLimit(value => value + 40)} />
+        )}
       </ScrollView>
 
+      {actions && <FileActions item={actions} close={() => setActions(null)} />}
       <FilePreviewModal
         visible={selectedPreview !== null}
         file={selectedPreview}

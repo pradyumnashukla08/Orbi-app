@@ -12,6 +12,7 @@ type InputFieldProps = {
   onChangeText: (text: string) => void;
   isPassword?: boolean;
   error?: string;
+  maxLength?: number;
   keyboardType?: KeyboardTypeOptions;
   autoCapitalize?: "none" | "sentences" | "words" | "characters";
   leftIcon?: ReactNode;
@@ -29,6 +30,7 @@ const InputField = ({
   onChangeText,
   isPassword = false,
   error,
+  maxLength,
   keyboardType = "default",
   autoCapitalize = "none",
   leftIcon,
@@ -73,6 +75,7 @@ const InputField = ({
           placeholder={placeholder}
           placeholderTextColor="#94A3B8"
           secureTextEntry={isPassword && !showPassword}
+          maxLength={maxLength}
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
           onFocus={() => {

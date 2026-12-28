@@ -1,3 +1,4 @@
+import { storage, readSharedFiles } from "./sharedStorage";
 import { Directory, File } from "expo-file-system";
 import * as MediaLibrary from "expo-media-library";
 import { Platform } from "react-native";
@@ -110,7 +111,7 @@ export const classifyDeviceFile = (
   }
 
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
-  if (ext in EXT_TO_MIME) {
+  if (Object.prototype.hasOwnProperty.call(EXT_TO_MIME, ext)) {
     return EXT_TO_MIME[ext];
   }
 
@@ -403,6 +404,7 @@ export const scanGrantedFolder = async (folder: GrantedFolder): Promise<number> 
 let activeSyncPromise: Promise<void> | null = null;
 
 export const syncDeviceIndexToBackend = async (): Promise<void> => {
+  if (!useUserStore.getState().syncFileIndex) return;
   if (activeSyncPromise) return activeSyncPromise;
 
   const token = useUserStore.getState().accessToken;
@@ -414,6 +416,7 @@ export const syncDeviceIndexToBackend = async (): Promise<void> => {
       if (allFiles.length === 0) return;
 
       for (let i = 0; i < allFiles.length; i += SYNC_BATCH_SIZE) {
+        if (!useUserStore.getState().syncFileIndex || token !== useUserStore.getState().accessToken) return;
         const chunk = allFiles.slice(i, i + SYNC_BATCH_SIZE).map((item) => ({
           deviceFileId: item.deviceFileId,
           name: item.name,
@@ -447,27 +450,36 @@ export const syncDeviceIndexToBackend = async (): Promise<void> => {
 let activeScanPromise: Promise<void> | null = null;
 
 export const scanAllDeviceSources = async (): Promise<void> => {
+  if (Platform.OS === "web") return;
+  const full = storage?.hasAccess() ?? false;
+  if (!full && useDeviceFilesStore.getState().sharedFiles) {
+    useDeviceFilesStore.setState({ sharedFiles: null, sharedError: false });
+  }
   if (activeScanPromise) return activeScanPromise;
-
+  const store = useDeviceFilesStore.getState();
+  store.setScanning(true);
   activeScanPromise = (async () => {
-    const store = useDeviceFilesStore.getState();
-    await store.hydrateDeviceFiles();
-
-    if (Platform.OS === "web") return;
-
-    store.setScanning(true);
-    try {
-      await scanMediaLibrary();
-      const folders = useDeviceFilesStore.getState().grantedFolders;
-      for (const folder of folders) {
-        await scanGrantedFolder(folder);
+    if (storage && full) {
+      try {
+        const sharedFiles = await readSharedFiles(storage, classifyDeviceFile);
+        useDeviceFilesStore.setState({
+          sharedFiles: storage.hasAccess() ? sharedFiles : null, sharedError: false,
+        });
+      } catch {
+        useDeviceFilesStore.setState({ sharedFiles: null, sharedError: storage.hasAccess() });
       }
-      await syncDeviceIndexToBackend();
-    } finally {
-      useDeviceFilesStore.getState().setScanning(false);
-      activeScanPromise = null;
+      return;
     }
-  })();
-
+    await store.hydrateDeviceFiles();
+    await scanMediaLibrary();
+    for (const folder of useDeviceFilesStore.getState().grantedFolders) {
+      await scanGrantedFolder(folder);
+    }
+    await syncDeviceIndexToBackend();
+  })().finally(() => {
+    store.setScanning(false);
+    activeScanPromise = null;
+    if (full !== Boolean(storage?.hasAccess())) void scanAllDeviceSources();
+  });
   return activeScanPromise;
 };

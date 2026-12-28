@@ -353,7 +353,7 @@ const Capture = () => {
           return;
         }
 
-        await saveTextMemoryWithSync({
+        const savedId = await saveTextMemoryWithSync({
           title: normalized.displayTitle || normalized.hostname || "Saved Link",
           collection: selectedCollection,
           text: normalized.url,
@@ -361,10 +361,11 @@ const Capture = () => {
           tags: ["link"],
         });
 
+        const failed = useUserStore.getState().items.find(item => item.id === savedId)?.uploadStatus === "failed";
         Toast.show({
-          type: "success",
-          text1: "Link Saved",
-          text2: `Saved to ${selectedCollection}.`,
+          type: failed ? "info" : "success",
+          text1: failed ? "Saved on this device" : "Link Saved",
+          text2: failed ? "Cloud upload failed. Your local copy is available." : `Saved to ${selectedCollection}.`,
         });
 
         Keyboard.dismiss();
@@ -386,7 +387,7 @@ const Capture = () => {
           return;
         }
 
-        await saveTextMemoryWithSync({
+        const savedId = await saveTextMemoryWithSync({
           title: buildNoteTitle(noteText),
           collection: selectedCollection,
           text: noteText.trim(),
@@ -394,10 +395,11 @@ const Capture = () => {
           tags: ["note"],
         });
 
+        const failed = useUserStore.getState().items.find(item => item.id === savedId)?.uploadStatus === "failed";
         Toast.show({
-          type: "success",
-          text1: "Note Saved",
-          text2: `Saved to ${selectedCollection}.`,
+          type: failed ? "info" : "success",
+          text1: failed ? "Saved on this device" : "Note Saved",
+          text2: failed ? "Cloud upload failed. Your local copy is available." : `Saved to ${selectedCollection}.`,
         });
 
         Keyboard.dismiss();
@@ -514,7 +516,7 @@ const Capture = () => {
                   key={mode.type}
                   accessibilityLabel={`Select capture type ${mode.label}`}
                   accessibilityRole="button"
-                  disabled={recording}
+                  disabled={recording || isSubmitting}
                   onPress={() => handleSelectType(mode.type)}
                   className={`w-[48%] flex-row items-center gap-2.5 rounded-2xl border px-4 py-3 ${
                     isSelected
@@ -552,6 +554,7 @@ const Capture = () => {
               <InputField
                 label="Link URL"
                 placeholder="https://example.com/article"
+                maxLength={8192}
                 value={linkUrl}
                 onChangeText={(text) => {
                   setLinkUrl(text);
@@ -572,6 +575,7 @@ const Capture = () => {
               <AppText className="mb-2 text-sm font-bold text-slate-700">Note</AppText>
               <TextInput
                 ref={noteInputRef}
+                maxLength={30000}
                 value={noteText}
                 onChangeText={(text) => {
                   setNoteText(text);

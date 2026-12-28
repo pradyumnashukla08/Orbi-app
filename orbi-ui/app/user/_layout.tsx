@@ -30,7 +30,7 @@ const getImageMimeType = (filename: string): ImageMimeType => {
 };
 
 const UserLayout = () => {
-  const { isAuthenticated, hasHydrated } = useUserStore();
+  const { isAuthenticated, hasHydrated, autoScreenshots } = useUserStore();
   const processingRef = useRef(false);
   const lastAssetIdRef = useRef<string | null>(null);
 
@@ -44,7 +44,7 @@ const UserLayout = () => {
   }, [hasHydrated, isAuthenticated]);
 
   useEffect(() => {
-    if (Platform.OS === "web" || !hasHydrated || !isAuthenticated) {
+    if (!autoScreenshots || Platform.OS === "web" || !hasHydrated || !isAuthenticated) {
       return;
     }
 
@@ -107,6 +107,7 @@ const UserLayout = () => {
           minute: "2-digit",
         })}`;
 
+        if (cancelled) return;
         await queueMediaCapture({
           title,
           collection,
@@ -164,7 +165,7 @@ const UserLayout = () => {
       cancelled = true;
       subscription?.remove();
     };
-  }, [hasHydrated, isAuthenticated]);
+  }, [hasHydrated, isAuthenticated, autoScreenshots]);
 
   return (
     <Tabs
@@ -203,12 +204,12 @@ const UserLayout = () => {
         }}
       />
       <Tabs.Screen
-        name="search"
+        name="files"
         options={{
-          title: "Ask",
+          title: "Files",
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? "sparkles" : "sparkles-outline"}
+              name={focused ? "documents" : "documents-outline"}
               size={20}
               color={typeof color === "string" ? color : focused ? "#2563EB" : "#64748B"}
             />
@@ -256,6 +257,7 @@ const UserLayout = () => {
           ),
         }}
       />
+      <Tabs.Screen name="search" options={{ href: null }} />
     </Tabs>
   );
 };
