@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, open, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { filesDir } from '../../config/uploads.js';
 import { ApiError } from '../../utils/ApiError.js';
@@ -12,7 +12,7 @@ import type {
 } from './file.interface.js';
 import { File } from './file.model.js';
 
-const MAX_BASE64_BYTES = 8 * 1024 * 1024;
+const MAX_BASE64_BYTES = 10 * 1024 * 1024;
 const HEADER_BYTES = 12;
 const MIME_PATTERN = /^(?:image|audio|video|application|text)\/[A-Za-z0-9.+-]+$/;
 
@@ -150,6 +150,7 @@ export const createFileFromDataUrl = async (
 
   const plainText = mimeType.startsWith('text/') ? buffer.toString('utf8').trim() : '';
   const isUrl = /^https?:\/\/\S+$/i.test(plainText);
+  const normalizedDataUrl = `data:${mimeType};base64,${buffer.toString('base64')}`;
 
   try {
     const file = await File.create({
@@ -158,6 +159,7 @@ export const createFileFromDataUrl = async (
       title: input.title,
       collection: input.collection,
       mimeType,
+      dataUrl: normalizedDataUrl,
       filename,
       urlPath: `/uploads/files/${filename}`,
       sha256,
@@ -210,6 +212,18 @@ export const createFileFromUpload = async (
     return { file: existingByHash, deduped: true };
   }
 
+  let persistedDataUrl: string | undefined;
+  if (upload.size > 0 && upload.size <= MAX_BASE64_BYTES) {
+    try {
+      const fileBuffer = await readFile(filePath);
+      if (fileBuffer.length > 0 && fileBuffer.length <= MAX_BASE64_BYTES) {
+        persistedDataUrl = `data:${mimeType};base64,${fileBuffer.toString('base64')}`;
+      }
+    } catch {
+      persistedDataUrl = undefined;
+    }
+  }
+
   try {
     const file = await File.create({
       userId,
@@ -217,6 +231,7 @@ export const createFileFromUpload = async (
       title: fields.title,
       collection: fields.collection,
       mimeType,
+      ...(persistedDataUrl ? { dataUrl: persistedDataUrl } : {}),
       filename: upload.filename,
       urlPath: `/uploads/files/${upload.filename}`,
       sha256,

@@ -108,20 +108,33 @@ export const brainItemToPreviewFile = (item: BrainItem): SavedFile | null => {
 
 const FilePreviewModal = ({ visible, file, onClose, onDeleted }: FilePreviewModalProps) => {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const { accessToken, outbox, removeUpload, deleteItem, deleteByRemoteId } = useUserStore();
+  const { accessToken, items, outbox, removeUpload, deleteItem, deleteByRemoteId } = useUserStore();
   const [activeUrl, setActiveUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [retriedRemote, setRetriedRemote] = useState(false);
+  const [triedLocalFallback, setTriedLocalFallback] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const matchedLocalFallback = file
+    ? resolveMediaUri(
+        items.find(
+          (it) =>
+            it.remoteId === file.id ||
+            it.id === file.id ||
+            it.id === `remote-${file.id}`
+        )?.localUri
+      ) ?? null
+    : null;
+
   useEffect(() => {
-    const initial = resolveMediaUri(file?.url) ?? (file?.url || null);
+    const initial = resolveMediaUri(file?.url) ?? (file?.url || matchedLocalFallback || null);
     setActiveUrl(initial);
     setIsLoading(false);
     setHasError(false);
     setRetriedRemote(false);
+    setTriedLocalFallback(false);
     setConfirmDelete(false);
     setIsDeleting(false);
 
@@ -141,12 +154,18 @@ const FilePreviewModal = ({ visible, file, onClose, onDeleted }: FilePreviewModa
         .then((res) => {
           if (!cancelled) {
             const fresh = resolveMediaUri(res.data.data.url) ?? res.data.data.url;
-            setActiveUrl(fresh || null);
-            if (!fresh) setHasError(true);
+            setActiveUrl(fresh || matchedLocalFallback || null);
+            if (!fresh && !matchedLocalFallback) setHasError(true);
           }
         })
         .catch(() => {
-          if (!cancelled) setHasError(true);
+          if (!cancelled) {
+            if (matchedLocalFallback) {
+              setActiveUrl(matchedLocalFallback);
+            } else {
+              setHasError(true);
+            }
+          }
         })
         .finally(() => {
           if (!cancelled) setIsLoading(false);
@@ -155,7 +174,7 @@ const FilePreviewModal = ({ visible, file, onClose, onDeleted }: FilePreviewModa
         cancelled = true;
       };
     }
-  }, [visible, file?.id, file?.url, accessToken]);
+  }, [visible, file?.id, file?.url, matchedLocalFallback, accessToken]);
 
   if (!file) return null;
 
@@ -279,6 +298,12 @@ const FilePreviewModal = ({ visible, file, onClose, onDeleted }: FilePreviewModa
                 onLoadEnd={() => setIsLoading(false)}
                 onError={() => {
                   setIsLoading(false);
+                  if (!triedLocalFallback && matchedLocalFallback && matchedLocalFallback !== activeUrl) {
+                    setTriedLocalFallback(true);
+                    setActiveUrl(matchedLocalFallback);
+                    return;
+                  }
+
                   const canRefreshTicket =
                     !retriedRemote &&
                     Boolean(accessToken) &&
@@ -297,12 +322,18 @@ const FilePreviewModal = ({ visible, file, onClose, onDeleted }: FilePreviewModa
                         const fresh = resolveMediaUri(res.data.data.url) ?? res.data.data.url;
                         if (fresh && fresh !== activeUrl) {
                           setActiveUrl(fresh);
+                        } else if (matchedLocalFallback && matchedLocalFallback !== activeUrl) {
+                          setActiveUrl(matchedLocalFallback);
                         } else {
                           setHasError(true);
                         }
                       })
                       .catch(() => {
-                        setHasError(true);
+                        if (matchedLocalFallback && matchedLocalFallback !== activeUrl) {
+                          setActiveUrl(matchedLocalFallback);
+                        } else {
+                          setHasError(true);
+                        }
                       })
                       .finally(() => {
                         setIsLoading(false);

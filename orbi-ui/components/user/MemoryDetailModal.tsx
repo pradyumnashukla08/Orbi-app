@@ -48,6 +48,7 @@ const MemoryDetailModal = ({ item, visible, onClose, onDeleted }: MemoryDetailMo
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState(false);
   const [retriedRemote, setRetriedRemote] = useState(false);
+  const [triedLocal, setTriedLocal] = useState(false);
 
   useEffect(() => {
     if (!item) return;
@@ -56,6 +57,7 @@ const MemoryDetailModal = ({ item, visible, onClose, onDeleted }: MemoryDetailMo
     setIsDeleting(false);
     setPreviewError(false);
     setRetriedRemote(false);
+    setTriedLocal(false);
 
     const directUri =
       resolveMediaUri(item.mediaUrl) || resolveMediaUri(item.localUri) || null;
@@ -234,7 +236,8 @@ const MemoryDetailModal = ({ item, visible, onClose, onDeleted }: MemoryDetailMo
                     onError={() => {
                       setPreviewLoading(false);
                       const fallbackLocal = resolveMediaUri(item.localUri);
-                      if (fallbackLocal && fallbackLocal !== previewUri) {
+                      if (!triedLocal && fallbackLocal && fallbackLocal !== previewUri) {
+                        setTriedLocal(true);
                         setPreviewUri(fallbackLocal);
                         return;
                       }
@@ -253,11 +256,21 @@ const MemoryDetailModal = ({ item, visible, onClose, onDeleted }: MemoryDetailMo
                               resolveMediaUri(res.data.data.url) || res.data.data.url || null;
                             if (fresh && fresh !== previewUri) {
                               setPreviewUri(fresh);
+                            } else if (fallbackLocal && fallbackLocal !== previewUri) {
+                              setTriedLocal(true);
+                              setPreviewUri(fallbackLocal);
                             } else {
                               setPreviewError(true);
                             }
                           })
-                          .catch(() => setPreviewError(true))
+                          .catch(() => {
+                            if (fallbackLocal && fallbackLocal !== previewUri) {
+                              setTriedLocal(true);
+                              setPreviewUri(fallbackLocal);
+                            } else {
+                              setPreviewError(true);
+                            }
+                          })
                           .finally(() => setPreviewLoading(false));
                         return;
                       }

@@ -6,6 +6,7 @@ export interface AiExtractInput {
   collection: string;
   mimeType: string;
   filePath?: string;
+  dataUrl?: string;
   size: number;
 }
 
@@ -77,18 +78,36 @@ const mimeCategory = (mimeType: string): string => mimeType.split('/')[0] || 'fi
 
 const URL_LINE_RE = /^https?:\/\/\S+$/i;
 
-const readPlainTextContent = async (input: AiExtractInput): Promise<string | undefined> => {
-  if (!input.mimeType.toLowerCase().startsWith('text/') || !input.filePath) {
-    return undefined;
-  }
-  if (input.size > MAX_INLINE_EMBED_BYTES) return undefined;
+const decodeDataUrlBuffer = (dataUrl?: string): Buffer | undefined => {
+  if (!dataUrl) return undefined;
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1) return undefined;
   try {
-    const raw = await readFile(input.filePath, 'utf8');
-    const trimmed = raw.trim();
-    return trimmed || undefined;
+    const buf = Buffer.from(dataUrl.slice(commaIdx + 1), 'base64');
+    return buf.length > 0 ? buf : undefined;
   } catch {
     return undefined;
   }
+};
+
+const readPlainTextContent = async (input: AiExtractInput): Promise<string | undefined> => {
+  if (!input.mimeType.toLowerCase().startsWith('text/')) {
+    return undefined;
+  }
+  if (input.size > MAX_INLINE_EMBED_BYTES) return undefined;
+  if (input.filePath) {
+    try {
+      const raw = await readFile(input.filePath, 'utf8');
+      const trimmed = raw.trim();
+      if (trimmed) return trimmed;
+    } catch {
+      // Fall through to persisted dataUrl fallback
+    }
+  }
+  const buf = decodeDataUrlBuffer(input.dataUrl);
+  if (!buf) return undefined;
+  const trimmed = buf.toString('utf8').trim();
+  return trimmed || undefined;
 };
 
 const buildLocalExtraction = (input: AiExtractInput, plainText?: string): AiExtraction => {
@@ -132,12 +151,31 @@ const pickSnippet = (item: AssistantMemoryContext): string => {
   return candidate.length > 140 ? `${candidate.slice(0, 137).trimEnd()}...` : candidate;
 };
 
+const LOCAL_QUERY_STOP = new Set([
+  'what', 'which', 'where', 'when', 'who', 'why', 'how', 'did', 'do', 'does',
+  'is', 'are', 'was', 'were', 'can', 'could', 'would', 'should', 'tell', 'me',
+  'my', 'the', 'a', 'an', 'i', 'save', 'saved', 'find', 'show', 'give', 'get',
+  'in', 'on', 'at', 'for', 'to', 'from', 'of', 'about', 'with', 'all', 'any',
+  'some', 'recent', 'memories', 'memory', 'items', 'item', 'orbi', 'please',
+]);
+
 const buildLocalAnswer = (
   query: string,
   contextItems: AssistantMemoryContext[],
   collections?: CollectionSummary[],
 ): AssistantAnswer => {
   const trimmed = query.trim();
+  const lower = trimmed.toLowerCase();
+
+  if (/^(hi|hello|hey|who are you|what can you do)\b/.test(lower)) {
+    const totalCols = collections?.length ?? 0;
+    return {
+      answer: `I'm Orbi, your personal memory assistant across ${totalCols} collections. Ask me about anything you saved—notes, links, images, voice memos, or specific collections.`,
+      intent: 'answer',
+      searchQuery: trimmed,
+    };
+  }
+
   const asksCollections = /\b(collections?|folders?|categories)\b/i.test(trimmed);
 
   if (asksCollections && collections && collections.length > 0 && contextItems.length === 0) {
@@ -152,6 +190,25 @@ const buildLocalAnswer = (
     };
   }
 
+  if (/^how many\b/i.test(lower) && collections) {
+    const matchedCol = collections.find((c) =>
+      new RegExp(`(?:^|[^a-z0-9])${c.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^a-z0-9])`, 'i').test(trimmed),
+    );
+    if (matchedCol) {
+      return {
+        answer: `You have ${matchedCol.count} saved item${matchedCol.count === 1 ? '' : 's'} in ${matchedCol.name}.`,
+        intent: 'answer',
+        searchQuery: trimmed,
+      };
+    }
+    const totalSaved = collections.reduce((sum, c) => sum + c.count, 0);
+    return {
+      answer: `You have ${totalSaved} saved item${totalSaved === 1 ? '' : 's'} across ${collections.length} collections.`,
+      intent: 'answer',
+      searchQuery: trimmed,
+    };
+  }
+
   if (contextItems.length === 0) {
     return {
       answer: `I couldn't find any saved memories matching "${trimmed}". Try saving a note, link, image, or voice memo first.`,
@@ -160,19 +217,53 @@ const buildLocalAnswer = (
     };
   }
 
-  const queryTokens = trimmed
-    .toLowerCase()
+  const queryTokens = lower
     .replace(/[^\w\s-]/g, ' ')
     .split(/\s+/)
-    .filter((token) => token.length > 2);
+    .filter((token) => token.length > 1 && !LOCAL_QUERY_STOP.has(token));
 
   const ranked = [...contextItems].sort((a, b) => {
-    const aText = `${a.title} ${a.collection} ${a.summary ?? ''} ${a.text ?? ''} ${a.ocrText ?? ''} ${a.transcript ?? ''}`.toLowerCase();
-    const bText = `${b.title} ${b.collection} ${b.summary ?? ''} ${b.text ?? ''} ${b.ocrText ?? ''} ${b.transcript ?? ''}`.toLowerCase();
+    const aText = `${a.title} ${a.collection} ${a.summary ?? ''} ${a.text ?? ''} ${a.ocrText ?? ''} ${a.transcript ?? ''} ${a.tags.join(' ')}`.toLowerCase();
+    const bText = `${b.title} ${b.collection} ${b.summary ?? ''} ${b.text ?? ''} ${b.ocrText ?? ''} ${b.transcript ?? ''} ${b.tags.join(' ')}`.toLowerCase();
     const aScore = queryTokens.reduce((acc, tok) => acc + (aText.includes(tok) ? 1 : 0), 0);
     const bScore = queryTokens.reduce((acc, tok) => acc + (bText.includes(tok) ? 1 : 0), 0);
     return bScore - aScore;
   });
+
+  const best = ranked[0];
+  const bestBody =
+    best?.ocrText?.trim() ||
+    best?.transcript?.trim() ||
+    best?.text?.trim() ||
+    best?.summary?.trim() ||
+    '';
+
+  if (
+    ranked.length >= 1 &&
+    best &&
+    queryTokens.length > 0 &&
+    bestBody &&
+    bestBody.toLowerCase() !== best.title.toLowerCase() &&
+    !/^(summarize|list|show|what did i save)\b/i.test(lower)
+  ) {
+    const sentences = bestBody
+      .split(/(?<=[.!?])\s+|\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const matchedSentence =
+      sentences.find((s) => queryTokens.some((tok) => s.toLowerCase().includes(tok))) ??
+      sentences[0] ??
+      bestBody;
+    const excerpt =
+      matchedSentence.length > 220
+        ? `${matchedSentence.slice(0, 217).trimEnd()}...`
+        : matchedSentence;
+    return {
+      answer: `From "${best.title}" (${best.collection}): ${excerpt}`,
+      intent: 'answer',
+      searchQuery: trimmed,
+    };
+  }
 
   const highlights = ranked.slice(0, 3).map((item) => {
     const snippet = pickSnippet(item);
@@ -299,23 +390,83 @@ const parseExtraction = (
   };
 };
 
-const FALLBACK_EXTRACT_MODELS = ['gemini-2.5-flash', 'gemini-3.5-flash-lite'];
-const FALLBACK_EMBED_MODELS = ['gemini-embedding-001', 'gemini-embedding-2'];
+const FALLBACK_EXTRACT_MODELS = ['gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.0-flash'];
+const FALLBACK_EMBED_MODELS = ['gemini-embedding-001', 'gemini-embedding-2', 'text-embedding-004'];
+
+type GeminiModelInfo = {
+  name?: string;
+  supportedGenerationMethods?: string[];
+};
+
+let lastAiError: string | null = null;
+let cachedDiscoveredModels:
+  | { fetchedAt: number; generateModels: string[]; embedModels: string[] }
+  | undefined;
 
 const createGeminiProvider = (apiKey: string): AiProvider => {
   const request = async <T>(path: string, body: unknown): Promise<T> => {
-    const response = await fetch(`${GEMINI_BASE_URL}/${path}?key=${encodeURIComponent(apiKey)}`, {
+    const response = await fetch(`${GEMINI_BASE_URL}/${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
       body: JSON.stringify(body),
     });
 
     if (!response.ok) {
       const detail = await response.text().catch(() => '');
-      throw new Error(`Gemini request failed (${response.status}): ${detail.slice(0, 300)}`);
+      const errMsg = `Gemini request failed (${response.status}): ${detail.slice(0, 300)}`;
+      lastAiError = errMsg;
+      throw new Error(errMsg);
     }
 
+    lastAiError = null;
     return (await response.json()) as T;
+  };
+
+  const discoverModels = async (): Promise<{
+    generateModels: string[];
+    embedModels: string[];
+  }> => {
+    if (cachedDiscoveredModels && Date.now() - cachedDiscoveredModels.fetchedAt < 3600_000) {
+      return cachedDiscoveredModels;
+    }
+
+    try {
+      const response = await fetch(`${GEMINI_BASE_URL}/models`, {
+        headers: { 'x-goog-api-key': apiKey },
+      });
+      if (!response.ok) {
+        return { generateModels: [], embedModels: [] };
+      }
+      const payload = (await response.json()) as { models?: GeminiModelInfo[] };
+      const models = Array.isArray(payload.models) ? payload.models : [];
+
+      const generateModels = models
+        .filter((m) => m.supportedGenerationMethods?.includes('generateContent') && m.name)
+        .map((m) => (m.name ?? '').replace(/^models\//, ''))
+        .filter((n) => n && /gemini/i.test(n) && !/embedding|tts|image-gen/i.test(n))
+        .sort((a, b) => {
+          const aFlash = /flash/i.test(a) ? 0 : 1;
+          const bFlash = /flash/i.test(b) ? 0 : 1;
+          return aFlash - bFlash;
+        });
+
+      const embedModels = models
+        .filter((m) => m.supportedGenerationMethods?.includes('embedContent') && m.name)
+        .map((m) => (m.name ?? '').replace(/^models\//, ''))
+        .filter(Boolean);
+
+      cachedDiscoveredModels = {
+        fetchedAt: Date.now(),
+        generateModels,
+        embedModels,
+      };
+      return cachedDiscoveredModels;
+    } catch {
+      return { generateModels: [], embedModels: [] };
+    }
   };
 
   const requestWithModelFallback = async <T>(
@@ -324,9 +475,9 @@ const createGeminiProvider = (apiKey: string): AiProvider => {
     endpoint: 'generateContent' | 'embedContent',
     buildBody: (model: string) => unknown,
   ): Promise<T> => {
-    const candidates = [primaryModel, ...fallbacks.filter((m) => m !== primaryModel)];
+    const initialCandidates = [primaryModel, ...fallbacks.filter((m) => m !== primaryModel)];
     let lastError: unknown;
-    for (const model of candidates) {
+    for (const model of initialCandidates) {
       try {
         return await request<T>(`models/${model}:${endpoint}`, buildBody(model));
       } catch (error: unknown) {
@@ -337,17 +488,38 @@ const createGeminiProvider = (apiKey: string): AiProvider => {
         }
       }
     }
+
+    const discovered = await discoverModels();
+    const extraCandidates = (
+      endpoint === 'generateContent' ? discovered.generateModels : discovered.embedModels
+    ).filter((m) => !initialCandidates.includes(m));
+
+    for (const model of extraCandidates.slice(0, 3)) {
+      try {
+        return await request<T>(`models/${model}:${endpoint}`, buildBody(model));
+      } catch (error: unknown) {
+        lastError = error;
+      }
+    }
+
     throw lastError;
   };
 
   const inlinePart = async (input: AiExtractInput) => {
-    if (!input.filePath || input.size > MAX_INLINE_EMBED_BYTES) return null;
-    try {
-      const buffer = await readFile(input.filePath);
-      return { inline_data: { mime_type: input.mimeType, data: buffer.toString('base64') } };
-    } catch {
-      return null;
+    if (input.size > MAX_INLINE_EMBED_BYTES) return null;
+    if (input.filePath) {
+      try {
+        const buffer = await readFile(input.filePath);
+        if (buffer.length > 0) {
+          return { inline_data: { mime_type: input.mimeType, data: buffer.toString('base64') } };
+        }
+      } catch {
+        // Fall through to persisted dataUrl fallback
+      }
     }
+    const buf = decodeDataUrlBuffer(input.dataUrl);
+    if (!buf || buf.length > MAX_INLINE_EMBED_BYTES) return null;
+    return { inline_data: { mime_type: input.mimeType, data: buf.toString('base64') } };
   };
 
   return {
@@ -538,4 +710,14 @@ export const getAiProvider = (): AiProvider => {
 
   cachedProvider = localProvider;
   return cachedProvider;
+};
+
+export const getAiHealth = () => {
+  const provider = getAiProvider();
+  return {
+    provider: provider.name,
+    keyConfigured: Boolean(env.GOOGLE_GENAI_API_KEY),
+    extractModel: env.GEMINI_EXTRACT_MODEL,
+    lastError: lastAiError,
+  };
 };

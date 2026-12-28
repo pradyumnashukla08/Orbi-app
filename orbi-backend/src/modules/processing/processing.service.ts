@@ -31,6 +31,7 @@ const processClaimedFile = async (file: FileDocument): Promise<void> => {
       collection: file.collection,
       mimeType: file.mimeType,
       filePath,
+      dataUrl: file.dataUrl,
       size: file.size,
     });
 
@@ -68,7 +69,9 @@ export const processFileById = async (id: string): Promise<void> => {
     { _id: id, processingStatus: { $in: ["pending", "failed"] } },
     { $set: { processingStatus: "processing", processingError: null } },
     { new: true },
-  );
+  )
+    .select("+dataUrl")
+    .exec();
 
   if (!file) return;
   await processClaimedFile(file);
@@ -93,7 +96,9 @@ export const runProcessingBatch = async (): Promise<number> => {
       { processingStatus: "pending" },
       { $set: { processingStatus: "processing", processingError: null } },
       { new: true, sort: { createdAt: 1 } },
-    );
+    )
+      .select("+dataUrl")
+      .exec();
 
     if (!file) break;
 

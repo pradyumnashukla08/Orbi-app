@@ -6,10 +6,18 @@ export interface EmailHealth {
   user: string | null;
 }
 
+export interface AiHealth {
+  provider: string;
+  keyConfigured: boolean;
+  extractModel: string;
+  lastError: string | null;
+}
+
 export interface HealthStatus {
   status: HealthState;
   database: DatabaseState;
   email: EmailHealth;
+  ai: AiHealth;
   uptime: number;
   timestamp: string;
 }

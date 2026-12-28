@@ -30,9 +30,11 @@ services:
       - key: PROJECT_NAME
         value: Orbi
       - key: CORS_ORIGIN
-        value: http://localhost:8081
+        value: "*"
       - key: AI_PROVIDER
-        value: local
+        value: gemini
+      - key: GOOGLE_GENAI_API_KEY
+        sync: false
       - key: REDIS_ENABLED
         value: "false"
       - key: VECTOR_SEARCH_ENABLED

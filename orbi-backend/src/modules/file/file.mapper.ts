@@ -3,7 +3,7 @@ import { env } from '../../config/env.js';
 import type { FileDocument, FileDto } from './file.interface.js';
 
 export const contentToken = (id: string): string =>
-  jwt.sign({ sub: id, aud: 'upload-content' }, env.HASH_SECRET, { expiresIn: '10m' });
+  jwt.sign({ sub: id, aud: 'upload-content' }, env.HASH_SECRET, { expiresIn: '7d' });
 
 export const toFileDto = (file: FileDocument, publicBaseUrl: string): FileDto => ({
   id: file._id.toString(),

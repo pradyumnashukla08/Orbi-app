@@ -70,7 +70,7 @@ const uploadStatusIcon = (upload: PendingUpload): string => {
 };
 
 const Gallery = () => {
-  const { accessToken, isAuthenticated, hasHydrated, outbox } = useUserStore();
+  const { accessToken, isAuthenticated, hasHydrated, outbox, items } = useUserStore();
   const pendingUploads = outbox.filter((upload) => upload.status !== "uploaded");
   const [files, setFiles] = useState<SavedFile[]>([]);
   const [total, setTotal] = useState<number>(0);
@@ -79,6 +79,8 @@ const Gallery = () => {
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [selectedFile, setSelectedFile] = useState<SavedFile | null>(null);
   const [failedImageIds, setFailedImageIds] = useState<Record<string, boolean>>({});
+  const [overrideUrls, setOverrideUrls] = useState<Record<string, string>>({});
+  const [retriedImageIds, setRetriedImageIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (hasHydrated && !isAuthenticated) {
@@ -115,6 +117,8 @@ const Gallery = () => {
         setFiles(response.data.data.files);
         setTotal(response.data.data.total);
         setFailedImageIds({});
+        setOverrideUrls({});
+        setRetriedImageIds({});
       } catch (error: unknown) {
         clientCatchError(error);
       } finally {
@@ -327,7 +331,16 @@ const Gallery = () => {
         ) : (
           <View key="gallery-grid" className="flex-row flex-wrap justify-between gap-y-3">
             {filteredItems.map((item) => {
-              const resolvedUrl = resolveMediaUri(item.url) ?? item.url;
+              const matchedLocalUri = resolveMediaUri(
+                items.find(
+                  (it) =>
+                    it.remoteId === item.id ||
+                    it.id === item.id ||
+                    it.id === `remote-${item.id}`
+                )?.localUri
+              );
+              const resolvedUrl =
+                overrideUrls[item.id] ?? resolveMediaUri(item.url) ?? item.url;
               const isImage =
                 isPreviewableImage(item.mimeType, resolvedUrl || item.title) &&
                 !failedImageIds[item.id];
@@ -347,9 +360,32 @@ const Gallery = () => {
                       resizeMode="cover"
                       accessibilityLabel={item.title}
                       style={{ width: "100%", height: 128 }}
-                      onError={() =>
-                        setFailedImageIds((prev) => ({ ...prev, [item.id]: true }))
-                      }
+                      onError={() => {
+                        if (matchedLocalUri && resolvedUrl !== matchedLocalUri) {
+                          setOverrideUrls((prev) => ({ ...prev, [item.id]: matchedLocalUri }));
+                          return;
+                        }
+                        if (!retriedImageIds[item.id] && accessToken) {
+                          setRetriedImageIds((prev) => ({ ...prev, [item.id]: true }));
+                          void api
+                            .get<{ data: SavedFile }>(`/files/${item.id}`, {
+                              headers: { Authorization: `Bearer ${accessToken}` },
+                            })
+                            .then((res) => {
+                              const fresh = resolveMediaUri(res.data.data.url) ?? res.data.data.url;
+                              if (fresh && fresh !== resolvedUrl) {
+                                setOverrideUrls((prev) => ({ ...prev, [item.id]: fresh }));
+                              } else {
+                                setFailedImageIds((prev) => ({ ...prev, [item.id]: true }));
+                              }
+                            })
+                            .catch(() => {
+                              setFailedImageIds((prev) => ({ ...prev, [item.id]: true }));
+                            });
+                          return;
+                        }
+                        setFailedImageIds((prev) => ({ ...prev, [item.id]: true }));
+                      }}
                     />
                   ) : (
                     <View className="h-32 w-full items-center justify-center bg-orbi-bg px-3">

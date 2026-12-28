@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import AppText from "../common/AppText";
-import { resolveMediaUri } from "../../config/api";
+import api, { resolveMediaUri } from "../../config/api";
 import { isPreviewableImage } from "./FilePreviewModal";
 import { useUserStore, type BrainItem, type CaptureType, type JobStatus } from "../../stores/user/useUserStore";
+import type { SavedFile } from "../../types/file";
 import { startJobPolling } from "../../sync/jobPolling";
 import { retryUpload } from "../../sync/upload";
 
@@ -32,19 +33,27 @@ const TYPE_CONFIG: Record<
   file: { icon: "document-outline", color: "#D97706" },
 };
 
+const OBJECT_ID_RE = /^[a-f0-9]{24}$/i;
+
 const RecentItemCard = ({ item, onPress }: RecentItemCardProps) => {
+  const accessToken = useUserStore((state) => state.accessToken);
   const config = TYPE_CONFIG[item.type] ?? TYPE_CONFIG.note;
   const primaryUri = resolveMediaUri(item.mediaUrl) || resolveMediaUri(item.localUri);
   const fallbackUri =
     item.mediaUrl && item.localUri && resolveMediaUri(item.mediaUrl) !== resolveMediaUri(item.localUri)
       ? resolveMediaUri(item.localUri)
       : undefined;
+  const remoteId =
+    item.remoteId ?? (item.id.startsWith("remote-") ? item.id.slice(7) : undefined);
+
   const [activeUri, setActiveUri] = useState<string | undefined>(primaryUri);
   const [thumbError, setThumbError] = useState(false);
+  const [retriedRemote, setRetriedRemote] = useState(false);
 
   useEffect(() => {
     setActiveUri(primaryUri);
     setThumbError(false);
+    setRetriedRemote(false);
   }, [primaryUri]);
 
   const canShowThumb =
@@ -75,6 +84,23 @@ const RecentItemCard = ({ item, onPress }: RecentItemCardProps) => {
             onError={() => {
               if (fallbackUri && activeUri !== fallbackUri) {
                 setActiveUri(fallbackUri);
+                return;
+              }
+              if (!retriedRemote && remoteId && OBJECT_ID_RE.test(remoteId) && accessToken) {
+                setRetriedRemote(true);
+                void api
+                  .get<{ data: SavedFile }>(`/files/${remoteId}`, {
+                    headers: { Authorization: `Bearer ${accessToken}` },
+                  })
+                  .then((res) => {
+                    const fresh = resolveMediaUri(res.data.data.url) || res.data.data.url;
+                    if (fresh && fresh !== activeUri) {
+                      setActiveUri(fresh);
+                    } else {
+                      setThumbError(true);
+                    }
+                  })
+                  .catch(() => setThumbError(true));
                 return;
               }
               setThumbError(true);
